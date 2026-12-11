@@ -17,7 +17,7 @@ interface AskOpts {
   temperature?: number;
 }
 
-// Groq cru — descartável e fallback. `model` default smart (llama-3.3-70b).
+// Groq cru — descartável e fallback. `model` default smart (gpt-oss-120b).
 export async function askGroq(prompt: string, systemPrompt: string, model: string = MODELS.smart, opts: AskOpts = {}): Promise<string> {
   const response = await groq.chat.completions.create({
     model,
