@@ -101,6 +101,11 @@ function employeeRangeToSizes(range: string): string[] {
 
 // ─── Source from local CNPJ DB ────────────────────────────────────────────────
 
+// Porte do maior para o menor (a base RF usa DEMAIS = média + grande).
+const SIZE_RANK = sql`CASE company_size
+  WHEN 'GRANDE' THEN 0 WHEN 'DEMAIS' THEN 1 WHEN 'MEDIO' THEN 2
+  WHEN 'EPP' THEN 3 WHEN 'ME' THEN 4 WHEN 'MEI' THEN 5 ELSE 6 END`;
+
 async function searchLocalBase(params: {
   cnaes:         string[];
   state?:        string;
@@ -115,20 +120,31 @@ async function searchLocalBase(params: {
     const probe: any[] = await db.execute(sql`SELECT 1 FROM disc_companies LIMIT 1`);
     if (probe.length === 0) return [];
 
+    // 1) Escolhe os ids pelo índice parcial disc_companies_ativa_cnae4_size_state_idx
+    //    (cnae4, porte, UF + capital), sem passar pela view. 2) Só então busca as
+    //    colunas completas na view para os N escolhidos.
+    // Ordem: MAIORES primeiro. O antigo `ORDER BY company_size DESC` era alfabético
+    // (NAO_INFORMADO > ME > EPP > DEMAIS) e trazia as MENORES primeiro.
     const rows: any[] = await db.execute(sql`
-      SELECT id, cnpj, legal_name, trade_name, state, city,
-             company_size, capital_social, main_cnae,
-             sector, opening_date, public_phone, public_email,
-             top_domain, top_website_url, secondary_cnaes
-      FROM companies_search
-      WHERE registration_status = 'ATIVA'
-        AND left(main_cnae, 4) = ANY(ARRAY[${sql.join(params.cnaes.map((c) => sql`${c}`), sql`, `)}]::text[])
-        ${params.state ? sql`AND state = ${params.state}` : sql``}
-        ${params.companySizes && params.companySizes.length > 0
-          ? sql`AND company_size = ANY(ARRAY[${sql.join(params.companySizes.map((s) => sql`${s}`), sql`, `)}]::text[])`
-          : sql``}
-      ORDER BY company_size DESC NULLS LAST
-      LIMIT ${params.limit}
+      WITH top AS (
+        SELECT id, ${SIZE_RANK} AS size_rank, capital_social
+        FROM disc_companies
+        WHERE registration_status = 'ATIVA'
+          AND left(main_cnae, 4) = ANY(ARRAY[${sql.join(params.cnaes.map((c) => sql`${c}`), sql`, `)}]::text[])
+          ${params.state ? sql`AND state = ${params.state}` : sql``}
+          ${params.companySizes && params.companySizes.length > 0
+            ? sql`AND company_size = ANY(ARRAY[${sql.join(params.companySizes.map((s) => sql`${s}`), sql`, `)}]::text[])`
+            : sql``}
+        ORDER BY size_rank, capital_social DESC NULLS LAST
+        LIMIT ${params.limit}
+      )
+      SELECT cs.id, cs.cnpj, cs.legal_name, cs.trade_name, cs.state, cs.city,
+             cs.company_size, cs.capital_social, cs.main_cnae,
+             cs.sector, cs.opening_date, cs.public_phone, cs.public_email,
+             cs.top_domain, cs.top_website_url, cs.secondary_cnaes
+      FROM top
+      JOIN companies_search cs ON cs.id = top.id
+      ORDER BY top.size_rank, top.capital_social DESC NULLS LAST
     `);
 
     return rows.map((r) => buildFromLocalRow(r));
@@ -230,7 +246,10 @@ export async function discoverCompanies(params: {
 async function qualifyBySite(
   companies: DiscoveredCompany[],
   budget: number,
-  concurrency = 12,
+  // Cada empresa é 1 busca no Serper (~1-2s) + DNS. Com 12 em paralelo, 200
+  // empresas levavam ~20s. Com 32 o Serper devolve 429 em ~20% das chamadas;
+  // 20 fica abaixo do limite (e o site_finder ainda tenta de novo no 429).
+  concurrency = 20,
 ): Promise<DiscoveredCompany[]> {
   const toTry = companies.slice(0, Math.max(0, budget));
   const resolved = await mapLimit(toTry, concurrency, async (c): Promise<DiscoveredCompany | null> => {

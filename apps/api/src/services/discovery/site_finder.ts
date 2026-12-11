@@ -58,25 +58,37 @@ async function domainIsLive(domain: string): Promise<boolean> {
 }
 
 // Serper: "<nome fantasia>" <cidade> site oficial, tirando redes sociais.
-async function findViaSerper(companyName: string, city?: string): Promise<string | null> {
-  if (!config.SERPER_API_KEY) return null;
-  try {
-    const q = `"${companyName}"${city ? ` ${city}` : ""} site oficial -linkedin -facebook -instagram`;
-    const res = await fetch("https://google.serper.dev/search", {
-      method: "POST",
-      headers: { "X-API-KEY": config.SERPER_API_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({ q, gl: "br", hl: "pt", num: 5 }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return null;
-    const data: any = await res.json();
-    const organic: any[] = Array.isArray(data?.organic) ? data.organic : [];
-    for (const r of organic) {
-      const d = extractDomain(String(r?.link ?? ""));
-      if (d && isOfficialDomain(d)) return d;
+// Devolve `failed: true` quando o Serper não respondeu (429/5xx/timeout): aí o
+// resultado NÃO pode ir pro cache como "sem site" (ficaria 60 dias errado).
+async function findViaSerper(companyName: string, city?: string): Promise<{ domain: string | null; failed: boolean }> {
+  if (!config.SERPER_API_KEY) return { domain: null, failed: false };
+  const q = `"${companyName}"${city ? ` ${city}` : ""} site oficial -linkedin -facebook -instagram`;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const res = await fetch("https://google.serper.dev/search", {
+        method: "POST",
+        headers: { "X-API-KEY": config.SERPER_API_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ q, gl: "br", hl: "pt", num: 5 }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (res.status === 429 || res.status >= 500) {
+        // Limite de requisições do Serper: espera com jitter e tenta de novo.
+        await new Promise((r) => setTimeout(r, 800 * (attempt + 1) + Math.random() * 700));
+        continue;
+      }
+      if (!res.ok) return { domain: null, failed: true };
+      const data: any = await res.json();
+      const organic: any[] = Array.isArray(data?.organic) ? data.organic : [];
+      for (const r of organic) {
+        const d = extractDomain(String(r?.link ?? ""));
+        if (d && isOfficialDomain(d)) return { domain: d, failed: false };
+      }
+      return { domain: null, failed: false };
+    } catch {
+      await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
     }
-    return null;
-  } catch { return null; }
+  }
+  return { domain: null, failed: true };
 }
 
 export interface SiteResult {
@@ -108,8 +120,11 @@ export async function findOfficialSite(
   let source: SiteResult["source"] = "google_places";
 
   // 2) Serper (fallback / fonte atual)
+  let lookupFailed = false;
   if (!domain || !isOfficialDomain(domain)) {
-    domain = await findViaSerper(name, city);
+    const serper = await findViaSerper(name, city);
+    domain = serper.domain;
+    lookupFailed = serper.failed;
     source = "serper";
   }
 
@@ -118,6 +133,7 @@ export async function findOfficialSite(
     result = { domain, website: `https://${domain}`, source };
   }
 
-  await cacheSetJson(cacheKey, { v: result }, TTL);
+  // Falha da busca (limite/timeout) não vira "sem site" no cache.
+  if (result || !lookupFailed) await cacheSetJson(cacheKey, { v: result }, TTL);
   return result;
 }
