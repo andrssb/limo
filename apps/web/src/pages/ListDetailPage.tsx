@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, Link } from "react-router-dom";
 import { apiFetch, apiDownload, cachedGet } from "../lib/api";
 import { ArrowLeft, Sparkles, UserMinus, Loader2, Download } from "lucide-react";
 
@@ -273,7 +273,13 @@ export function ListDetailPage() {
                     <tbody>
                       {companies.map((c) => (
                         <tr key={c.id}>
-                          <td style={{ fontWeight: 500, color: "var(--text)" }}>{c.tradeName || c.legalName}</td>
+                          <td style={{ fontWeight: 500, color: "var(--text)" }}>
+                            {(c.discCompanyId || c.cnpj) ? (
+                              <Link to={`/discovery/company/${c.discCompanyId || String(c.cnpj).replace(/\D/g, "")}`} style={{ color: "inherit" }}>
+                                {c.tradeName || c.legalName}
+                              </Link>
+                            ) : (c.tradeName || c.legalName)}
+                          </td>
                           <td style={{ fontFamily: "monospace", fontSize: 12 }}>{c.cnpj ?? "—"}</td>
                           <td>{[c.city, c.state].filter(Boolean).join(", ") || "—"}</td>
                           <td>{c.sector ?? "—"}</td>

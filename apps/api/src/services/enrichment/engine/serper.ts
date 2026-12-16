@@ -73,7 +73,12 @@ async function serper(q: string, num = 10): Promise<any[] | null> {
 // Formato típico do título: "Fulano de Tal - Diretor Financeiro - Empresa | LinkedIn".
 function parseLinkedInResult(r: any, companyName: string): SerpPerson | null {
   const link = String(r?.link ?? "");
-  if (!/linkedin\.com\/in\//i.test(link)) return null;
+  // O Google passou a embrulhar parte dos perfis num redirecionamento próprio
+  // (google.com/goto?url=...), sem a URL do LinkedIn à vista. A busca já é
+  // site:linkedin.com/in, então o resultado é perfil: aceita, só sem a URL.
+  const isProfile = /linkedin\.com\/in\//i.test(link);
+  const isWrapped = /^https?:\/\/(www\.)?google\.[a-z.]+\/goto\?/i.test(link) && /linkedin/i.test(String(r?.title ?? ""));
+  if (!isProfile && !isWrapped) return null;
 
   let title = String(r?.title ?? "").trim();
   // Tira o sufixo "... | LinkedIn" / "... - LinkedIn".
@@ -106,7 +111,7 @@ function parseLinkedInResult(r: any, companyName: string): SerpPerson | null {
     firstName,
     lastName:    rest.join(" "),
     jobTitle:    role,
-    linkedinUrl: link.split("?")[0],
+    linkedinUrl: isProfile ? link.split("?")[0] : undefined,
     snippet:     snippet || title,
   };
 }
@@ -118,18 +123,22 @@ export async function findLeadersViaSerp(
   companyName: string,
   roleTerms: string[],
   _city?: string,
+  num = 10,
 ): Promise<SerpPerson[]> {
   if (!config.SERPER_API_KEY || !companyName) return [];
 
+  // Sem cargos: busca geral por perfis da empresa (ficha da empresa).
   const roles = roleTerms.slice(0, 6).map((r) => `"${r}"`).join(" OR ");
-  const q = `"${companyName}" (${roles}) site:linkedin.com/in`;
+  const q = roles
+    ? `"${companyName}" (${roles}) site:linkedin.com/in`
+    : `"${companyName}" site:linkedin.com/in`;
 
   // Cache (Redis): re-crawl da mesma empresa/cargo não re-gasta crédito Serper.
-  const cacheKey = `serp:${createHash("sha1").update(q).digest("hex").slice(0, 32)}`;
+  const cacheKey = `serp:${createHash("sha1").update(num === 10 ? q : `${q}#${num}`).digest("hex").slice(0, 32)}`;
   const cached = await cacheGetJson<SerpPerson[]>(cacheKey);
   if (cached) return cached;
 
-  const organic = await serper(q, 10);
+  const organic = await serper(q, num);
   if (organic === null) return []; // erro de API → não cacheia (permite retry)
   const out: SerpPerson[] = [];
   const seen = new Set<string>();

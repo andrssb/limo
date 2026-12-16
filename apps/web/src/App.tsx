@@ -15,6 +15,7 @@ import { OAuthCallbackPage } from "./pages/OAuthCallbackPage";
 import { ListsPage } from "./pages/ListsPage";
 import { ListDetailPage } from "./pages/ListDetailPage";
 import { DiscoveryPage } from "./pages/DiscoveryPage";
+import { CompanyDetailPage } from "./pages/CompanyDetailPage";
 import { GarimpoPage } from "./pages/GarimpoPage";
 import { GoalsPage } from "./pages/GoalsPage";
 import { ProductEducationPage } from "./pages/ProductEducationPage";
@@ -65,6 +66,7 @@ export default function App() {
         <Route path="lists" element={<ListsPage />} />
         <Route path="lists/:id" element={<ListDetailPage />} />
         <Route path="discovery" element={<DiscoveryPage />} />
+        <Route path="discovery/company/:key" element={<CompanyDetailPage />} />
         <Route path="garimpo" element={<GarimpoPage />} />
         <Route path="goals" element={<GoalsPage />} />
         <Route path="product-education" element={<ProductEducationPage />} />

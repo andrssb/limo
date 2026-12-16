@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { apiFetch, cachedGet } from "../lib/api";
 import { Search, Loader2, Users, MapPin, TrendingUp, Building2, Save } from "lucide-react";
 
@@ -19,6 +20,7 @@ const EMPLOYEE_OPTIONS = [
 ];
 
 interface Company {
+  id?:                  string;
   cnpj:                 string | null;
   legal_name:           string;
   trade_name:           string | null;
@@ -242,7 +244,11 @@ export function DiscoveryPage() {
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ fontWeight: 600, fontSize: 13, color: "var(--text-primary)" }}>
-                            {displayName(c)}
+                            {(c.id || c.cnpj) ? (
+                              <Link to={`/discovery/company/${c.id || String(c.cnpj).replace(/\D/g, "")}`} style={{ color: "inherit" }}>
+                                {displayName(c)}
+                              </Link>
+                            ) : displayName(c)}
                           </div>
                           {c.trade_name && c.legal_name !== c.trade_name && (
                             <div style={{ fontSize: 10, color: "var(--text-muted)", marginTop: 1 }}>{c.legal_name}</div>

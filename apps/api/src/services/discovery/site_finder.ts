@@ -26,6 +26,10 @@ const NON_OFFICIAL = new Set([
   "guiamais.com.br", "apontador.com.br", "econodata.com.br", "cnpj.biz",
   "cnpja.com", "consultacnpj.com", "empresascnpj.com", "solutudo.com.br",
   "telelistas.net", "encontraempresa.com.br", "informecadastral.com.br",
+  "jusbrasil.com.br", "casadosdados.com.br", "cnpj.ws", "cnpjs.rocks",
+  "empresaqui.com.br", "cnpj.info", "consultasocio.com", "all.biz",
+  "fabrica.com.br", "glassdoor.com.br", "indeed.com", "vagas.com.br",
+  "catho.com.br", "infojobs.com.br", "gupy.io", "escavador.com",
 ]);
 
 function extractDomain(url: string): string | null {
@@ -35,7 +39,7 @@ function extractDomain(url: string): string | null {
   } catch { return null; }
 }
 
-function isOfficialDomain(domain: string): boolean {
+export function isOfficialDomain(domain: string): boolean {
   if (!domain || !domain.includes(".")) return false;
   if (NON_OFFICIAL.has(domain)) return false;
   // registro.br de órgão público / genéricos que não são empresa

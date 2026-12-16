@@ -156,7 +156,7 @@ async function searchLocalBase(params: {
   }
 }
 
-function buildFromLocalRow(r: any): DiscoveredCompany {
+export function buildFromLocalRow(r: any): DiscoveredCompany {
   const employees = enrichEmployeeCount({ companySize: r.company_size, capitalSocial: r.capital_social });
   const revenue   = enrichRevenue({ companySize: r.company_size, employeeRange: employees.employee_count_range, capitalSocial: r.capital_social });
 

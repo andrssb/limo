@@ -5,6 +5,7 @@ import { getDb } from "@limo/db";
 import { lists, listCompanies } from "@limo/db";
 import { eq, and } from "drizzle-orm";
 import { discoverCompanies } from "../services/discovery/company_discovery_engine.js";
+import { getCompanyProfile, getCompanyPeople } from "../services/discovery/company_profile.js";
 
 const searchSchema = z.object({
   sector:        z.string().min(1),
@@ -31,6 +32,24 @@ export async function discoveryRoutes(fastify: FastifyInstance): Promise<void> {
       companies,
       total: companies.length,
     };
+  });
+
+  // GET /discovery/company/:key — ficha da empresa (id da base ou CNPJ): dados da
+  // Receita + sócios. Só banco, abre na hora.
+  fastify.get("/discovery/company/:key", async (request, reply) => {
+    const { key } = request.params as { key: string };
+    const company = await getCompanyProfile(key);
+    if (!company) return reply.code(404).send({ message: "Empresa não encontrada na base" });
+    return { company };
+  });
+
+  // GET /discovery/company/:key/people — site, LinkedIn da empresa e pessoas com
+  // cargo (Google sobre o LinkedIn). Gasta Serper só na 1ª vez; depois é cache.
+  fastify.get("/discovery/company/:key/people", async (request, reply) => {
+    const { key } = request.params as { key: string };
+    const company = await getCompanyProfile(key);
+    if (!company) return reply.code(404).send({ message: "Empresa não encontrada na base" });
+    return await getCompanyPeople(company);
   });
 
   // POST /discovery/save-to-list — persist discovered companies into a list,
