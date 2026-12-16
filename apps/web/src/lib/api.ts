@@ -138,7 +138,8 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     headers: {
       // Só envia Content-Type JSON quando há corpo — senão o Fastify rejeita
       // POST sem body com "Body cannot be empty when content-type is application/json"
-      ...(options.body != null ? { "Content-Type": "application/json" } : {}),
+      // FormData (upload de arquivo): o navegador monta o Content-Type com o boundary.
+      ...(options.body != null && !(options.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options.headers,
     },

@@ -23,7 +23,6 @@ import { CoachingLivePage } from "./pages/CoachingLivePage";
 import { SalesPlaybookPage } from "./pages/SalesPlaybookPage";
 import { RankingPage } from "./pages/RankingPage";
 import { HeadPanelPage } from "./pages/HeadPanelPage";
-import { QualificationInsightsPage } from "./pages/QualificationInsightsPage";
 import { PlanPage } from "./pages/PlanPage";
 import { AdminPassiveEnginePage } from "./pages/AdminPassiveEnginePage";
 import { LiaPage } from "./pages/LiaPage";
@@ -80,7 +79,7 @@ export default function App() {
         <Route path="head-panel" element={<HeadPanelPage />} />
         <Route path="lia" element={<LiaPage />} />
         <Route path="voice-sdr" element={<VoiceSdrPage />} />
-        <Route path="qualification" element={<QualificationInsightsPage />} />
+        <Route path="qualification" element={<Navigate to="/dashboard" replace />} />
         <Route path="admin/passive-engine" element={<AdminPassiveEnginePage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

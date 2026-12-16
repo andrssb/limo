@@ -2,11 +2,6 @@ import React, { useEffect, useState, useRef } from "react";
 import { apiFetch, cachedGet, getStoredUser } from "../lib/api";
 import { Plus, Play, Loader2, CheckCircle, XCircle, Clock, Cpu, ShoppingCart, X, Package } from "lucide-react";
 
-const STATE_OPTIONS = [
-  "AC","AL","AM","AP","BA","CE","DF","ES","GO","MA","MG","MS","MT",
-  "PA","PB","PE","PI","PR","RJ","RN","RO","RR","RS","SC","SE","SP","TO",
-];
-
 const PERSONA_PACKS = [
   { size: 50,  priceBRL: 67,  perUnit: 1.34 },
   { size: 80,  priceBRL: 97,  perUnit: 1.21 },
@@ -42,7 +37,6 @@ export function GarimpoPage() {
   const [runTarget, setRunTarget]     = useState<{ personaId: string; listId: string; maxContacts?: number } | null>(null);
   const isManager = (() => { const u = getStoredUser(); return u?.role === "manager" || u?.role === "admin"; })();
   const [logRun, setLogRun]           = useState<any | null>(null);
-  const [garimpoConfig, setGarimpoConfig] = useState<{ sources: string[] } | null>(null);
   const [quota, setQuota]             = useState<PersonaQuota | null>(null);
   const [showPacks, setShowPacks]     = useState(false);
   const [buyingSize, setBuyingSize]   = useState<number | null>(null);
@@ -50,7 +44,7 @@ export function GarimpoPage() {
 
   const [form, setForm] = useState({
     name: "", targetRoles: "", targetSectors: "", targetCnaes: "",
-    targetStates: [] as string[], targetCities: "",
+    targetCities: "",
     minEmployees: "", maxEmployees: "",
     painPoint: "", productDescription: "",
   });
@@ -58,17 +52,15 @@ export function GarimpoPage() {
   async function loadAll() {
     setLoading(true);
     try {
-      const [pRes, lRes, rRes, cfgRes, mRes] = await Promise.all([
+      const [pRes, lRes, rRes, mRes] = await Promise.all([
         cachedGet<{ personas: any[] }>("/personas"),
         cachedGet<{ lists: any[] }>("/lists"),
         cachedGet<{ runs: any[] }>("/garimpo/runs"),
-        cachedGet<{ sources: string[] }>("/garimpo/config"),
         cachedGet<{ team: any; personaQuota: PersonaQuota }>("/teams/mine").catch(() => null),
       ]);
       setPersonas(pRes.personas);
       setLists(lRes.lists);
       setRuns(rRes.runs);
-      setGarimpoConfig(cfgRes);
       if (mRes?.personaQuota) setQuota(mRes.personaQuota);
     } finally {
       setLoading(false);
@@ -117,7 +109,6 @@ export function GarimpoPage() {
         targetRoles:   form.targetRoles.split(",").map((s) => s.trim()).filter(Boolean),
         targetSectors: form.targetSectors.split(",").map((s) => s.trim()).filter(Boolean),
         targetCnaes:   form.targetCnaes.split(",").map((s) => s.trim()).filter(Boolean),
-        targetStates:  form.targetStates,
         targetCities:  form.targetCities.split(",").map((s) => s.trim()).filter(Boolean),
         minEmployees:  form.minEmployees ? Number(form.minEmployees) : undefined,
         maxEmployees:  form.maxEmployees ? Number(form.maxEmployees) : undefined,
@@ -126,7 +117,7 @@ export function GarimpoPage() {
       }),
     });
     setShowNew(false);
-    setForm({ name:"", targetRoles:"", targetSectors:"", targetCnaes:"", targetStates:[], targetCities:"", minEmployees:"", maxEmployees:"", painPoint:"", productDescription:"" });
+    setForm({ name:"", targetRoles:"", targetSectors:"", targetCnaes:"", targetCities:"", minEmployees:"", maxEmployees:"", painPoint:"", productDescription:"" });
     loadAll();
   }
 
@@ -247,17 +238,6 @@ export function GarimpoPage() {
           </button>
         </div>
 
-        {/* Sources banner */}
-        {garimpoConfig && (
-          <div className="card" style={{ marginBottom: 16, padding: "10px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <span style={{ fontSize: 12, color: "var(--text-muted)", fontWeight: 500 }}>Fontes ativas:</span>
-              <span className="badge badge-green" style={{ fontSize: 11 }}>✓ Base de dados Limo</span>
-              <span className="badge badge-green" style={{ fontSize: 11 }}>✓ Extensão LinkedIn</span>
-            </div>
-          </div>
-        )}
-
         {/* New persona form */}
         {tab === "personas" && showNew && (
           <div className="card" style={{ marginBottom: 16 }}>
@@ -282,19 +262,6 @@ export function GarimpoPage() {
               <div>
                 <div className="form-label">Cidades (separadas por vírgula)</div>
                 <input className="form-input" value={form.targetCities} onChange={(e) => setForm({ ...form, targetCities: e.target.value })} placeholder="São Paulo, Campinas" />
-              </div>
-              <div>
-                <div className="form-label">Estados</div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                  {STATE_OPTIONS.map((s) => (
-                    <button
-                      key={s} type="button"
-                      className={`filter-btn${form.targetStates.includes(s) ? " active" : ""}`}
-                      style={{ padding: "3px 8px", fontSize: 11 }}
-                      onClick={() => setForm({ ...form, targetStates: form.targetStates.includes(s) ? form.targetStates.filter((x) => x !== s) : [...form.targetStates, s] })}
-                    >{s}</button>
-                  ))}
-                </div>
               </div>
               <div>
                 <div className="form-label">Funcionários (min — max)</div>
@@ -333,7 +300,6 @@ export function GarimpoPage() {
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
                         {p.targetRoles?.map((r: string) => <span key={r} className="badge badge-green">{r}</span>)}
                         {p.targetSectors?.map((s: string) => <span key={s} className="badge badge-gray">{s}</span>)}
-                        {p.targetStates?.map((s: string) => <span key={s} className="badge badge-gray">{s}</span>)}
                         {p.targetCnaes?.map((c: string) => <span key={c} className="badge badge-gray">CNAE {c}</span>)}
                       </div>
                       {p.productDescription && (

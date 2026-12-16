@@ -5,7 +5,7 @@ import {
   LayoutDashboard, Users, BookUser, PhoneCall,
   MailPlus, BarChart3, Settings, ListChecks,
   Search, Cpu, Trophy, GraduationCap, Mic, LogOut,
-  LineChart, Sun, Moon, Filter, Bot, PhoneForwarded, ChevronRight,
+  LineChart, Sun, Moon, Bot, PhoneForwarded, ChevronRight,
 } from "lucide-react";
 
 type NavItem = { to: string; Icon: any; label: string; roles: string[] | null; section: string };
@@ -23,7 +23,6 @@ const NAV_BASE: NavItem[] = [
   { to: "/goals",            Icon: Trophy,          label: "Metas",        roles: null, section: "Ligações" },
   { to: "/head-panel",       Icon: LineChart,       label: "Painel Head",  roles: ["manager","admin"], section: "Gestão" },
   { to: "/voice-sdr",        Icon: PhoneForwarded,  label: "Prospecção Automática", roles: ["manager","admin"], section: "Gestão" },
-  { to: "/qualification",    Icon: Filter,          label: "Qualificação", roles: ["manager","admin"], section: "Gestão" },
   { to: "/reports",          Icon: BarChart3,       label: "Relatórios",   roles: ["manager","admin"], section: "Gestão" },
   { to: "/members",          Icon: Users,           label: "Membros",      roles: ["manager","admin"], section: "Gestão" },
   { to: "/invites",          Icon: MailPlus,        label: "Convites",     roles: ["manager","admin"], section: "Gestão" },

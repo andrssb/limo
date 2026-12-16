@@ -6,6 +6,7 @@ import { eq, and, desc } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth.js";
 import { transcribeAudioBuffer } from "../services/transcription.js";
 import { askClaude } from "../lib/llm.js";
+import { documentExtension, extractDocumentText } from "../lib/document-text.js";
 import {
   generateCoachingTips,
   getTeamKnowledgeContext,
@@ -68,17 +69,43 @@ export async function coachingRoutes(fastify: FastifyInstance): Promise<void> {
       } catch { /* use url as content */ rawContent = `URL: ${body.sourceUrl}`; }
     }
 
-    const [material] = await db.insert(productMaterials).values({
-      userId, teamId,
-      type: body.type,
-      title,
-      sourceUrl: body.sourceUrl ?? null,
-      rawContent,
-      status: "processing",
-    }).returning();
+    const material = await createMaterial({ userId, teamId, type: body.type, title, sourceUrl: body.sourceUrl ?? null, rawContent });
+    return reply.code(201).send({ material });
+  });
+
+  // Importa um documento (PDF, Word .docx ou PowerPoint .pptx): o texto é extraído aqui e segue o
+  // mesmo processamento do texto livre. O arquivo em si não é guardado.
+  fastify.post("/product-materials/upload", async (request, reply) => {
+    const { id: userId, teamId } = request.user as any;
+    const data = await request.file({ limits: { fileSize: 25 * 1024 * 1024 } });
+    if (!data) return reply.code(400).send({ message: "Envie um arquivo PDF, Word ou PowerPoint." });
+    const ext = documentExtension(data.filename);
+    if (!ext) {
+      data.file.resume();
+      return reply.code(400).send({ message: "Formato não suportado. Use PDF, Word (.docx) ou PowerPoint (.pptx). Arquivos .doc e .ppt antigos: salve como .docx/.pptx." });
+    }
+    const buffer = await data.toBuffer();
+    if (data.file.truncated) return reply.code(413).send({ message: "Arquivo maior que 25 MB." });
+    let text: string;
+    try {
+      text = await extractDocumentText(buffer, ext);
+    } catch (err) {
+      request.log.warn({ err, filename: data.filename }, "falha ao ler documento de produto");
+      return reply.code(422).send({ message: `Não consegui ler o arquivo: ${(err as Error).message}.` });
+    }
+    const title = data.filename.replace(/\.[^.]+$/, "").slice(0, 500);
+    const material = await createMaterial({ userId, teamId, type: "file", title, sourceUrl: null, rawContent: text.slice(0, 200_000) });
+    return reply.code(201).send({ material });
+  });
+
+  async function createMaterial(input: {
+    userId: string; teamId: string; type: "url" | "text" | "file";
+    title: string | null; sourceUrl: string | null; rawContent: string | null;
+  }) {
+    const [material] = await db.insert(productMaterials).values({ ...input, status: "processing" }).returning();
 
     // Process async with AI
-    processProductMaterial(title, body.sourceUrl ?? null, rawContent)
+    processProductMaterial(input.title, input.sourceUrl, input.rawContent)
       .then(async (summary) => {
         await db.update(productMaterials)
           .set({ aiSummary: summary, status: "done" })
@@ -89,9 +116,8 @@ export async function coachingRoutes(fastify: FastifyInstance): Promise<void> {
           .set({ status: "failed" })
           .where(eq(productMaterials.id, material.id));
       });
-
-    return reply.code(201).send({ material });
-  });
+    return material;
+  }
 
   fastify.delete("/product-materials/:id", async (request, reply) => {
     const { teamId } = request.user as any;

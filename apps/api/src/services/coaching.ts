@@ -179,7 +179,7 @@ export async function processProductMaterial(
   const prompt = `Analise o material sobre o produto/empresa abaixo e extraia um resumo estruturado para usar no coaching de vendas.
 
 Título: ${title ?? "Material de produto"}
-Conteúdo: ${content.slice(0, 4000)}
+Conteúdo: ${content.slice(0, 12000)}
 
 Responda em JSON:
 {
