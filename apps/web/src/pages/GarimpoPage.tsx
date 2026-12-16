@@ -44,7 +44,6 @@ export function GarimpoPage() {
 
   const [form, setForm] = useState({
     name: "", targetRoles: "", targetSectors: "", targetCnaes: "",
-    targetCities: "",
     minEmployees: "", maxEmployees: "",
     painPoint: "", productDescription: "",
   });
@@ -109,7 +108,6 @@ export function GarimpoPage() {
         targetRoles:   form.targetRoles.split(",").map((s) => s.trim()).filter(Boolean),
         targetSectors: form.targetSectors.split(",").map((s) => s.trim()).filter(Boolean),
         targetCnaes:   form.targetCnaes.split(",").map((s) => s.trim()).filter(Boolean),
-        targetCities:  form.targetCities.split(",").map((s) => s.trim()).filter(Boolean),
         minEmployees:  form.minEmployees ? Number(form.minEmployees) : undefined,
         maxEmployees:  form.maxEmployees ? Number(form.maxEmployees) : undefined,
         painPoint:          form.painPoint,
@@ -117,7 +115,7 @@ export function GarimpoPage() {
       }),
     });
     setShowNew(false);
-    setForm({ name:"", targetRoles:"", targetSectors:"", targetCnaes:"", targetCities:"", minEmployees:"", maxEmployees:"", painPoint:"", productDescription:"" });
+    setForm({ name:"", targetRoles:"", targetSectors:"", targetCnaes:"", minEmployees:"", maxEmployees:"", painPoint:"", productDescription:"" });
     loadAll();
   }
 
@@ -258,10 +256,6 @@ export function GarimpoPage() {
               <div>
                 <div className="form-label">CNAEs (separados por vírgula)</div>
                 <input className="form-input" value={form.targetCnaes} onChange={(e) => setForm({ ...form, targetCnaes: e.target.value })} placeholder="6201-5/01, 6202-3/00" />
-              </div>
-              <div>
-                <div className="form-label">Cidades (separadas por vírgula)</div>
-                <input className="form-input" value={form.targetCities} onChange={(e) => setForm({ ...form, targetCities: e.target.value })} placeholder="São Paulo, Campinas" />
               </div>
               <div>
                 <div className="form-label">Funcionários (min — max)</div>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { apiFetch, cachedGet } from "../lib/api";
-import { Search, Loader2, Users, MapPin, TrendingUp, Building2, Save } from "lucide-react";
+import { Search, Loader2, Users, MapPin, TrendingUp, Building2, Save, ChevronRight } from "lucide-react";
 
 const UF_OPTIONS = [
   "AC","AL","AM","AP","BA","CE","DF","ES","GO","MA","MG","MS","MT",
@@ -50,7 +50,10 @@ function ConfidenceBadge({ value }: { value: number }) {
   );
 }
 
+const fichaUrl = (c: Company) => `/discovery/company/${c.id || String(c.cnpj).replace(/\D/g, "")}`;
+
 export function DiscoveryPage() {
+  const navigate = useNavigate();
   const [sector, setSector]       = useState("");
   const [state, setState]         = useState("");
   const [employeeRange, setRange] = useState("");
@@ -229,15 +232,20 @@ export function DiscoveryPage() {
                   {saveMsg && <span style={{ fontSize: 12, color: saveMsg.startsWith("Erro") ? "var(--red)" : "var(--green)" }}>{saveMsg}</span>}
                 </div>
 
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, padding: "9px 12px", borderRadius: 8, background: "rgba(22,163,74,0.08)", border: "1px solid rgba(22,163,74,0.25)", fontSize: 12.5 }}>
+                  <Users size={14} style={{ color: "var(--green-dim)", flexShrink: 0 }} />
+                  <span>Clique numa empresa para abrir a ficha: dados da Receita, sócios e as <b>pessoas com cargo</b> que trabalham lá.</span>
+                </div>
+
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   {results.slice(0, displayCount).map((c, i) => (
                     <div
                       key={i}
-                      style={{
-                        padding: "12px 14px",
-                        background: "var(--bg-surface)",
-                        borderRadius: 8,
-                        border: "1px solid var(--border)",
+                      className={(c.id || c.cnpj) ? "discovery-card discovery-card-link" : "discovery-card"}
+                      onClick={(e) => {
+                        // Clique em qualquer parte do card abre a ficha (menos em links e botões internos).
+                        if (!(c.id || c.cnpj) || (e.target as HTMLElement).closest("a,button")) return;
+                        navigate(fichaUrl(c));
                       }}
                     >
                       {/* Header row */}
@@ -245,8 +253,8 @@ export function DiscoveryPage() {
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ fontWeight: 600, fontSize: 13, color: "var(--text-primary)" }}>
                             {(c.id || c.cnpj) ? (
-                              <Link to={`/discovery/company/${c.id || String(c.cnpj).replace(/\D/g, "")}`} className="company-link" title="Abrir a ficha da empresa">
-                                {displayName(c)}<span className="company-link-cta">Ver ficha</span>
+                              <Link to={fichaUrl(c)} className="company-link" title="Abrir a ficha da empresa">
+                                {displayName(c)}
                               </Link>
                             ) : displayName(c)}
                           </div>
@@ -262,6 +270,11 @@ export function DiscoveryPage() {
                               {[c.city, c.state].filter(Boolean).join(", ")}
                               <ConfidenceBadge value={c.confidence?.city ?? 0} />
                             </div>
+                          )}
+                          {(c.id || c.cnpj) && (
+                            <Link to={fichaUrl(c)} className="btn btn-secondary btn-sm" style={{ whiteSpace: "nowrap" }}>
+                              <Users size={12} /> Ver pessoas e cargos <ChevronRight size={12} />
+                            </Link>
                           )}
                         </div>
                       </div>

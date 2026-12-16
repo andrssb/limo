@@ -698,3 +698,6 @@ select.form-input { cursor: pointer; }
 .company-link:hover { color: var(--green-dim); border-bottom-color: var(--green-dim); }
 .company-link-cta { margin-left: 8px; font-size: 11px; font-weight: 500; color: var(--green-dim); white-space: nowrap; }
 .company-link:hover .company-link-cta { text-decoration: underline; }
+.discovery-card { padding: 12px 14px; background: var(--bg-surface); border-radius: 8px; border: 1px solid var(--border); transition: border-color .12s; }
+.discovery-card-link { cursor: pointer; }
+.discovery-card-link:hover { border-color: var(--green-dim); }
