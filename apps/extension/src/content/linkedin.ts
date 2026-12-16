@@ -292,51 +292,17 @@ async function fetchVoyagerProfile(vanity: string) {
   } catch { return null; }
 }
 
-// ─── "Contact Info" modal click ───────────────────────────────────────────────
+// ─── "Dados de contato" aberto PELA PESSOA ────────────────────────────────────
+// A extensão nunca clica nesse botão: abrir a janela muda a URL
+// (/overlay/contact-info/) e isso disparava uma nova leitura, que abria a janela
+// de novo, sem parar. Agora só lemos a janela quando a pessoa abre.
 
-async function clickContactInfoAndScrape(): Promise<{ email: string | null; phone: string | null }> {
-  const trigger = (
-    document.querySelector("a[href*='overlay/contact-info']") ??
-    document.querySelector("[data-control-name='contact_see_more']") ??
-    [...document.querySelectorAll("a")].find((a) =>
-      a.textContent?.toLowerCase().includes("contact info")
-    )
-  ) as HTMLElement | null;
-
-  if (!trigger) return { email: null, phone: null };
-
-  trigger.click();
-  await wait(1400);
-
-  const emailEl = document.querySelector(
-    ".pv-contact-info__contact-type a[href^='mailto:'], section.pv-contact-info a[href^='mailto:']"
-  );
-  const phoneEl = document.querySelector(
-    ".pv-contact-info__contact-type span.t-14, section.pv-contact-info .t-black"
-  );
-
-  const email  = emailEl?.getAttribute("href")?.replace("mailto:", "") ?? null;
-  const rawPh  = phoneEl?.textContent?.trim() ?? null;
-  const phone  = rawPh && /[\d+\-().\s]{7,}/.test(rawPh) ? rawPh : null;
-
-  // Close the modal. LinkedIn has used many selectors over the years — try all.
-  const closeBtn = document.querySelector(
-    "button[data-test-modal-close-btn], " +
-    "button.artdeco-modal__dismiss, " +
-    ".artdeco-modal__dismiss, " +
-    "button[aria-label='Dismiss'], " +
-    "button[aria-label='Fechar'], " +
-    "button[aria-label='Close'], " +
-    "[data-test-dialog-close-btn]"
-  ) as HTMLElement | null;
-
-  if (closeBtn) {
-    closeBtn.click();
-  } else {
-    // Last-resort: dispatch Escape key to close the overlay
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
-  }
-
+function readOpenContactModal(): { email: string | null; phone: string | null } {
+  const modal = document.querySelector(".artdeco-modal, [role='dialog']");
+  if (!modal) return { email: null, phone: null };
+  const email = modal.querySelector("a[href^='mailto:']")?.getAttribute("href")?.replace("mailto:", "").trim() ?? null;
+  const text  = (modal as HTMLElement).innerText ?? "";
+  const phone = text.match(PHONE_RE)?.[0]?.trim() ?? null;
   return { email, phone };
 }
 
@@ -344,6 +310,9 @@ async function clickContactInfoAndScrape(): Promise<{ email: string | null; phon
 
 let lastUrl  = location.href;
 let scraping = false;
+let lastVanity: string | null = null;   // perfil já lido nesta aba
+let scrapingVanity: string | null = null;
+let lastState: any = null;              // último resultado enviado ao painel
 
 async function scrapeProfile() {
   if (scraping) return;
@@ -353,6 +322,7 @@ async function scrapeProfile() {
   if (!vanity) return;
 
   scraping = true;
+  scrapingVanity = vanity;
   try {
 
   // DOM extraction — retry up to 3x if name is still empty (page may still be rendering)
@@ -405,13 +375,6 @@ async function scrapeProfile() {
     emailConfidence:     null as string | null,
   };
 
-  // If Voyager found nothing, try the modal
-  if (!state.email && !state.phone) {
-    const modal = await clickContactInfoAndScrape();
-    state.email = modal.email ?? pageText.emails[0] ?? null;
-    state.phone = modal.phone ?? pageText.phones[0] ?? null;
-  }
-
   // Backend enrichment via motor de enriquecimento
   const enrichRes = await chrome.runtime.sendMessage({
     type:    "ENRICH_CONTACT",
@@ -440,9 +403,12 @@ async function scrapeProfile() {
   // with stale data — the newer scrape will deliver the right profile.
   if (getVanityName() !== vanity) return;
 
+  lastVanity = vanity;
+  lastState  = state;
   chrome.runtime.sendMessage({ type: "LINKEDIN_PROFILE_DONE", payload: state }).catch(() => {});
   } finally {
     scraping = false;
+    scrapingVanity = null;
   }
 }
 
@@ -458,12 +424,34 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 });
 
 // ─── SPA navigation observer ──────────────────────────────────────────────────
+// Só lê de novo quando o PERFIL muda. Abrir/fechar janelas do próprio perfil
+// (contato, fotos, seções) também muda a URL e não pode disparar nova leitura.
+
+async function onUrlChange() {
+  const vanity = getVanityName();
+  if (!vanity) return;
+  if (vanity !== lastVanity && vanity !== scrapingVanity) {
+    scraping = false;
+    setTimeout(scrapeProfile, 2000);
+    return;
+  }
+  // Mesmo perfil, e a pessoa abriu "Dados de contato": aproveita o que aparecer.
+  if (/\/overlay\/contact-info/.test(location.pathname) && lastState) {
+    await wait(1200);
+    const found = readOpenContactModal();
+    const email = lastState.email ?? found.email;
+    const phone = lastState.phone ?? found.phone;
+    if (email !== lastState.email || phone !== lastState.phone) {
+      lastState = { ...lastState, email, phone };
+      chrome.runtime.sendMessage({ type: "LINKEDIN_PROFILE_DONE", payload: lastState }).catch(() => {});
+    }
+  }
+}
 
 new MutationObserver(() => {
   if (location.href !== lastUrl) {
-    lastUrl  = location.href;
-    scraping = false;
-    setTimeout(scrapeProfile, 2000);
+    lastUrl = location.href;
+    onUrlChange().catch(() => {});
   }
 }).observe(document.body, { childList: true, subtree: true });
 
