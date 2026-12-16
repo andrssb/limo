@@ -1,8 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { getDb } from "@limo/db";
-import { users, goals, calls, contacts, listContacts, lists } from "@limo/db";
+import { users, goals, calls, contacts, listContacts, listCompanies, lists } from "@limo/db";
 import { eq, and, gte, count, sql, desc } from "drizzle-orm";
 import { requireAuth, requireManager } from "../middleware/auth.js";
+import { buildXlsx } from "../lib/xlsx.js";
 
 export async function analyticsRoutes(fastify: FastifyInstance): Promise<void> {
   const db = getDb();
@@ -185,13 +186,14 @@ export async function analyticsRoutes(fastify: FastifyInstance): Promise<void> {
     };
   });
 
-  // ── CSV Export for a list ─────────────────────────────────────────────────────
+  // ── Exportação de uma lista em Excel (.xlsx) ─────────────────────────────────
   fastify.get("/lists/:id/export", { preHandler: [requireAuth] }, async (request, reply) => {
     const { id: listId } = request.params as { id: string };
-    const { id: userId } = request.user as any;
+    const { teamId } = request.user as any;
 
+    // Mesmo escopo da tela da lista (time), para quem vê a lista conseguir exportar.
     const [list] = await db.select().from(lists)
-      .where(and(eq(lists.id, listId), eq(lists.userId, userId)));
+      .where(and(eq(lists.id, listId), eq(lists.teamId, teamId)));
     if (!list) return reply.code(404).send({ message: "Lista não encontrada" });
 
     const rows = await db
@@ -201,30 +203,59 @@ export async function analyticsRoutes(fastify: FastifyInstance): Promise<void> {
         email: contacts.email,
         phone: contacts.phone,
         company: contacts.companyName,
+        domain: contacts.companyDomain,
         jobTitle: contacts.jobTitle,
+        location: contacts.location,
         linkedin: contacts.linkedinUrl,
+        temperature: contacts.temperature,
+        source: contacts.source,
         addedAt: listContacts.addedAt,
       })
       .from(listContacts)
       .innerJoin(contacts, eq(contacts.id, listContacts.contactId))
       .where(eq(listContacts.listId, listId));
 
-    const headers = ["Nome", "E-mail", "Telefone", "Empresa", "Cargo", "LinkedIn", "Adicionado em"];
-    const csvRows = rows.map((r) => [
+    const temp: Record<string, string> = { cold: "Frio", warm: "Morno", hot: "Quente" };
+    const headers = ["Nome", "Empresa", "Cargo", "E-mail", "Telefone", "Site", "Localização", "LinkedIn", "Temperatura", "Origem", "Adicionado em"];
+    const data = rows.map((r) => [
       [r.firstName, r.lastName].filter(Boolean).join(" "),
-      r.email ?? "",
-      r.phone ?? "",
-      r.company ?? "",
-      r.jobTitle ?? "",
-      r.linkedin ?? "",
+      r.company,
+      r.jobTitle,
+      r.email,
+      r.phone,
+      r.domain,
+      r.location,
+      r.linkedin,
+      temp[r.temperature as string] ?? r.temperature,
+      r.source,
       r.addedAt ? new Date(r.addedAt).toLocaleDateString("pt-BR") : "",
-    ].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","));
+    ]);
 
-    const csv = [headers.join(","), ...csvRows].join("\r\n");
-    const filename = `${list.name.replace(/[^a-z0-9]/gi, "_")}.csv`;
+    const companies = await db.select().from(listCompanies)
+      .where(eq(listCompanies.listId, listId))
+      .orderBy(desc(listCompanies.addedAt));
+    const companyHeaders = ["Razão social", "Nome fantasia", "CNPJ", "Setor", "Cidade", "UF", "Site", "E-mail público", "Telefone público", "Adicionada em"];
+    const companyData = companies.map((c) => [
+      c.legalName,
+      c.tradeName,
+      c.cnpj ? c.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5") : "",
+      c.sector,
+      c.city,
+      c.state,
+      c.domain,
+      c.publicEmail,
+      c.publicPhone,
+      c.addedAt ? new Date(c.addedAt).toLocaleDateString("pt-BR") : "",
+    ]);
 
-    reply.header("Content-Type", "text/csv; charset=utf-8");
-    reply.header("Content-Disposition", `attachment; filename="${filename}"`);
-    return reply.send("﻿" + csv);
+    // Lista só de empresas (Descobrir, antes do Garimpo) abre direto na aba Empresas.
+    const contactSheet = { name: "Contatos", headers, rows: data };
+    const companySheet = { name: "Empresas", headers: companyHeaders, rows: companyData };
+    const file = buildXlsx(data.length === 0 && companyData.length > 0 ? [companySheet, contactSheet] : [contactSheet, companySheet]);
+    const base = list.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/gi, "_").replace(/^_|_$/g, "") || "lista";
+
+    reply.header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    reply.header("Content-Disposition", `attachment; filename="${base}.xlsx"; filename*=UTF-8''${encodeURIComponent(list.name)}.xlsx`);
+    return reply.send(file);
   });
 }

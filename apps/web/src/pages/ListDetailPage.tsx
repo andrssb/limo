@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { apiFetch, cachedGet } from "../lib/api";
+import { apiFetch, apiDownload, cachedGet } from "../lib/api";
 import { ArrowLeft, Sparkles, UserMinus, Loader2, Download } from "lucide-react";
 
 export function ListDetailPage() {
@@ -20,6 +20,18 @@ export function ListDetailPage() {
   const [companyTotal, setCompanyTotal] = useState(0);
   const [companyPage, setCompanyPage] = useState(1);
   const [defaultedTab, setDefaultedTab] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  async function exportXlsx() {
+    setExporting(true);
+    try {
+      await apiDownload(`/lists/${id}/export`, `${list?.name ?? "lista"}.xlsx`);
+    } catch (e: any) {
+      alert(e?.message ?? "Não foi possível exportar a lista.");
+    } finally {
+      setExporting(false);
+    }
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -98,15 +110,15 @@ export function ListDetailPage() {
             <div className="page-subtitle">{total} contato{total !== 1 ? "s" : ""} · {companyTotal} empresa{companyTotal !== 1 ? "s" : ""}</div>
           </div>
           <div style={{ display: "flex", gap: 8 }}>
-            <a
-              href={`/v1/lists/${id}/export`}
-              download
+            <button
               className="btn btn-secondary"
+              onClick={exportXlsx}
+              disabled={exporting || (total === 0 && companyTotal === 0)}
               style={{ gap: 6, display: "inline-flex", alignItems: "center" }}
             >
-              <Download size={14} />
-              Exportar CSV
-            </a>
+              {exporting ? <Loader2 size={14} className="spin" /> : <Download size={14} />}
+              Exportar Excel
+            </button>
             <button className="btn btn-primary" onClick={() => setShowEnrichForm((v) => !v)} style={{ gap: 6 }}>
               <Sparkles size={14} />
               {enrichment ? "Reatualizar gatilhos" : "Gerar gatilhos com IA"}

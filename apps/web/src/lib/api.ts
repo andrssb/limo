@@ -99,6 +99,39 @@ export async function apiUpload<T>(path: string, formData: FormData): Promise<T>
   return res.json();
 }
 
+// Baixa um arquivo autenticado (ex.: exportação em Excel). Um <a href> simples
+// não manda o Bearer, e a API respondia 401 em JSON, que era o que vinha baixado.
+export async function apiDownload(path: string, fallbackName: string): Promise<void> {
+  const send = (token: string | null) =>
+    fetch(`${BASE}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+
+  let res = await send(getToken());
+  if (res.status === 401) {
+    const renewed = await refreshAccessToken();
+    if (!renewed) sessionExpired();
+    res = await send(renewed);
+    if (res.status === 401) sessionExpired();
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error((err as any).message ?? `Erro ${res.status}`);
+  }
+
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const star = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  const plain = disposition.match(/filename="([^"]+)"/i);
+  const name = star ? decodeURIComponent(star[1]) : plain ? plain[1] : fallbackName;
+
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const send = (token: string | null) => fetch(`${BASE}${path}`, {
     ...options,
