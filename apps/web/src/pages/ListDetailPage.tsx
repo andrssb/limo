@@ -275,8 +275,8 @@ export function ListDetailPage() {
                         <tr key={c.id}>
                           <td style={{ fontWeight: 500, color: "var(--text)" }}>
                             {(c.discCompanyId || c.cnpj) ? (
-                              <Link to={`/discovery/company/${c.discCompanyId || String(c.cnpj).replace(/\D/g, "")}`} style={{ color: "inherit" }}>
-                                {c.tradeName || c.legalName}
+                              <Link to={`/discovery/company/${c.discCompanyId || String(c.cnpj).replace(/\D/g, "")}`} className="company-link" title="Abrir a ficha da empresa">
+                                {c.tradeName || c.legalName}<span className="company-link-cta">Ver ficha</span>
                               </Link>
                             ) : (c.tradeName || c.legalName)}
                           </td>

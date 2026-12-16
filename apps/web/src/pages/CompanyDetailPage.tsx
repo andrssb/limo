@@ -281,7 +281,7 @@ export function CompanyDetailPage() {
             <div className="empty">A busca de pessoas não está configurada neste servidor.</div>
           )}
           {people && people.searched && people.people.length === 0 && (
-            <div className="empty">Nenhuma pessoa desta empresa apareceu no LinkedIn pelo Google. Empresas menores costumam ter pouca presença; use os sócios ao lado.</div>
+            <div className="empty">Nenhum funcionário desta empresa no Brasil apareceu no LinkedIn pela busca do Google. Use os sócios e administradores ao lado.</div>
           )}
 
           {people && people.people.length > 0 && (

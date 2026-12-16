@@ -245,8 +245,8 @@ export function DiscoveryPage() {
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ fontWeight: 600, fontSize: 13, color: "var(--text-primary)" }}>
                             {(c.id || c.cnpj) ? (
-                              <Link to={`/discovery/company/${c.id || String(c.cnpj).replace(/\D/g, "")}`} style={{ color: "inherit" }}>
-                                {displayName(c)}
+                              <Link to={`/discovery/company/${c.id || String(c.cnpj).replace(/\D/g, "")}`} className="company-link" title="Abrir a ficha da empresa">
+                                {displayName(c)}<span className="company-link-cta">Ver ficha</span>
                               </Link>
                             ) : displayName(c)}
                           </div>

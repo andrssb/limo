@@ -692,3 +692,9 @@ select.form-input { cursor: pointer; }
 /* símbolo do logo: check preto no claro, branco no escuro */
 [data-theme="dark"] .brand-mark,
 [data-theme="dark"] .login-logo-img { content: url("/limo-mark-dark.png"); }
+
+/* Link para a ficha da empresa (Descobrir e Listas) */
+.company-link { color: var(--text-primary); text-decoration: none; border-bottom: 1px dashed var(--border-light, var(--border)); }
+.company-link:hover { color: var(--green-dim); border-bottom-color: var(--green-dim); }
+.company-link-cta { margin-left: 8px; font-size: 11px; font-weight: 500; color: var(--green-dim); white-space: nowrap; }
+.company-link:hover .company-link-cta { text-decoration: underline; }
