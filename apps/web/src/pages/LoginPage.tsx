@@ -32,7 +32,7 @@ export function LoginPage() {
     <div className="login-page">
       <div className="login-box">
         <div className="login-logo">
-          <img src="/logo_oficial.png" alt="Limo" className="login-logo-img" />
+          <img src="/limo-mark.png" alt="" className="login-logo-img" /><span className="login-brand-name">Limo</span>
         </div>
         <form onSubmit={handleSubmit}>
           <div className="form-group">
@@ -71,7 +71,7 @@ export function LoginPage() {
 
         <p style={{ textAlign: "center", marginTop: 20, fontSize: 13, color: "var(--text-muted)" }}>
           Não tem conta?{" "}
-          <Link to="/register" style={{ color: "var(--green)" }}>
+          <Link to="/register" style={{ color: "var(--green-dim)" }}>
             Criar conta
           </Link>
         </p>

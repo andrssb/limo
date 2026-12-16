@@ -189,7 +189,7 @@ export function VoiceSdrPage() {
         </div>
 
         <div className="card" style={{ marginBottom: 18 }}>
-          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 5 }}>Operação interna do Limo</div>
+          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 5 }}>Operação interna do Limo</div>
           <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginBottom: 12 }}>Este motor apoia a aquisição do próprio Limo e não é uma funcionalidade comercial oferecida aos clientes.</div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 10 }}>
             <div>
@@ -220,7 +220,7 @@ export function VoiceSdrPage() {
         </div>
 
         <details className="card" style={{ marginBottom: 18 }} open={!voice?.readyForLiveCalls}>
-          <summary style={{ cursor: "pointer", fontSize: 14, fontWeight: 700 }}>Tasks finais antes da primeira ligação</summary>
+          <summary style={{ cursor: "pointer", fontSize: 14, fontWeight: 600 }}>Tasks finais antes da primeira ligação</summary>
           <div style={{ display: "grid", gap: 8, marginTop: 14 }}>
             <TaskRow done={Boolean(calendar?.connected)} text="Autorizar a conta de agenda do time no Google Calendar" />
             <TaskRow done={Boolean(voice?.configured?.apiKey && voice?.configured?.agent)} text="Publicar a Lia no ElevenLabs e cadastrar a chave e o agente" />
@@ -238,7 +238,7 @@ export function VoiceSdrPage() {
         )}
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-          <div style={{ fontSize: 15, fontWeight: 700 }}>Campanhas</div>
+          <div style={{ fontSize: 15, fontWeight: 600 }}>Campanhas</div>
           <div style={{ fontSize: 11, color: "var(--text-muted)" }}>O teste de fila nunca realiza uma ligação</div>
         </div>
 
@@ -253,7 +253,7 @@ export function VoiceSdrPage() {
                 <div>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 5 }}>
                     <Bot size={16} color="var(--green)" />
-                    <span style={{ fontSize: 14, fontWeight: 700 }}>{campaign.name}</span>
+                    <span style={{ fontSize: 14, fontWeight: 600 }}>{campaign.name}</span>
                     <CampaignStatus status={campaign.status} />
                   </div>
                   <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
@@ -293,7 +293,7 @@ export function VoiceSdrPage() {
           );
         })}
 
-        <div style={{ fontSize: 15, fontWeight: 700, margin: "22px 0 10px" }}>Solicitações de reunião</div>
+        <div style={{ fontSize: 15, fontWeight: 600, margin: "22px 0 10px" }}>Solicitações de reunião</div>
         <div className="card">
           {meetings.length === 0 ? <div className="empty">Nenhuma solicitação de reunião ainda.</div> : (
             <div className="table-wrap">
@@ -324,20 +324,20 @@ export function VoiceSdrPage() {
 }
 
 function MetricCard({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
-  return <div className="card" style={{ padding: 16 }}><div style={{ color: "var(--green)", marginBottom: 9 }}>{icon}</div><div style={{ fontSize: 22, fontWeight: 800 }}>{value}</div><div style={{ fontSize: 11, color: "var(--text-muted)" }}>{label}</div></div>;
+  return <div className="card" style={{ padding: 16 }}><div style={{ color: "var(--green-dim)", marginBottom: 9 }}>{icon}</div><div style={{ fontSize: 22, fontWeight: 600 }}>{value}</div><div style={{ fontSize: 11, color: "var(--text-muted)" }}>{label}</div></div>;
 }
 
 function SmallStat({ label, value }: { label: string; value: number }) {
-  return <div><div style={{ fontSize: 15, fontWeight: 700 }}>{value}</div><div style={{ fontSize: 10, color: "var(--text-muted)" }}>{label}</div></div>;
+  return <div><div style={{ fontSize: 15, fontWeight: 600 }}>{value}</div><div style={{ fontSize: 10, color: "var(--text-muted)" }}>{label}</div></div>;
 }
 
 function Readiness({ label, ready, detail, neutral = false }: { label: string; ready: boolean; detail: string; neutral?: boolean }) {
   const color = ready || neutral ? "var(--green)" : "var(--yellow)";
-  return <div style={{ padding: 12, borderRadius: 9, background: "var(--bg-surface)", display: "flex", gap: 9 }}><CheckCircle2 size={17} color={color} /><div><div style={{ fontSize: 12, fontWeight: 700 }}>{label}</div><div style={{ fontSize: 10.5, color: "var(--text-muted)", marginTop: 2 }}>{detail}</div></div></div>;
+  return <div style={{ padding: 12, borderRadius: 9, background: "var(--bg-surface)", display: "flex", gap: 9 }}><CheckCircle2 size={17} color={color} /><div><div style={{ fontSize: 12, fontWeight: 600 }}>{label}</div><div style={{ fontSize: 10.5, color: "var(--text-muted)", marginTop: 2 }}>{detail}</div></div></div>;
 }
 
 function TaskRow({ done, text }: { done: boolean; text: string }) {
-  return <div style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 12, color: done ? "var(--text-muted)" : "var(--text)" }}><span style={{ width: 18, height: 18, borderRadius: 5, border: `1px solid ${done ? "var(--green)" : "var(--border)"}`, background: done ? "rgba(163,230,53,.12)" : "var(--bg-surface)", color: "var(--green)", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{done ? "✓" : ""}</span><span style={{ textDecoration: done ? "line-through" : "none" }}>{text}</span></div>;
+  return <div style={{ display: "flex", alignItems: "center", gap: 9, fontSize: 12, color: done ? "var(--text-muted)" : "var(--text)" }}><span style={{ width: 18, height: 18, borderRadius: 5, border: `1px solid ${done ? "var(--green)" : "var(--border)"}`, background: done ? "rgba(163,230,53,.12)" : "var(--bg-surface)", color: "var(--green-dim)", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{done ? "✓" : ""}</span><span style={{ textDecoration: done ? "line-through" : "none" }}>{text}</span></div>;
 }
 
 function CampaignStatus({ status }: { status: Campaign["status"] }) {
@@ -524,5 +524,5 @@ function AttemptsModal({ campaign, onClose }: { campaign: Campaign; onClose: () 
 }
 
 function Modal({ title, onClose, wide = false, children }: { title: string; onClose: () => void; wide?: boolean; children: React.ReactNode }) {
-  return <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.65)", zIndex: 100, display: "flex", alignItems: "center", justifyContent: "center" }} onClick={(event) => event.target === event.currentTarget && onClose()}><div className="card" style={{ width: wide ? 620 : 460, maxWidth: "92vw", maxHeight: "90vh", overflow: "auto", padding: 24 }}><div style={{ display: "flex", justifyContent: "space-between", marginBottom: 18 }}><div style={{ fontSize: 15, fontWeight: 700 }}>{title}</div><button onClick={onClose} style={{ background: "none", border: 0, color: "var(--text-muted)", cursor: "pointer", fontSize: 20 }}>×</button></div>{children}</div></div>;
+  return <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.65)", zIndex: 100, display: "flex", alignItems: "center", justifyContent: "center" }} onClick={(event) => event.target === event.currentTarget && onClose()}><div className="card" style={{ width: wide ? 620 : 460, maxWidth: "92vw", maxHeight: "90vh", overflow: "auto", padding: 24 }}><div style={{ display: "flex", justifyContent: "space-between", marginBottom: 18 }}><div style={{ fontSize: 15, fontWeight: 600 }}>{title}</div><button onClick={onClose} style={{ background: "none", border: 0, color: "var(--text-muted)", cursor: "pointer", fontSize: 20 }}>×</button></div>{children}</div></div>;
 }

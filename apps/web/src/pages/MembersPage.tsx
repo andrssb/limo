@@ -221,7 +221,7 @@ function FeedbackModalDialog({ target, onClose }: { target: FeedbackModal; onClo
         </div>
 
         {success ? (
-          <div style={{ textAlign: "center", padding: "20px 0", color: "var(--green)", fontSize: 13 }}>
+          <div style={{ textAlign: "center", padding: "20px 0", color: "var(--green-dim)", fontSize: 13 }}>
             ✓ Feedback enviado com sucesso!
           </div>
         ) : (
@@ -388,10 +388,10 @@ function DevelopmentModalDialog({ target, onClose }: { target: FeedbackModal; on
             ) : (
               <>
                 <div style={{ display: "flex", alignItems: "baseline", gap: 12, marginBottom: 12 }}>
-                  <div style={{ fontSize: 26, fontWeight: 900, color: devColor(avg?.overall ?? 0) }}>{Math.round(avg?.overall ?? 0)}<span style={{ fontSize: 12, color: "var(--text-muted)", fontWeight: 700 }}>/100</span></div>
+                  <div style={{ fontSize: 26, fontWeight: 600, color: devColor(avg?.overall ?? 0) }}>{Math.round(avg?.overall ?? 0)}<span style={{ fontSize: 12, color: "var(--text-muted)", fontWeight: 600 }}>/100</span></div>
                   <div style={{ fontSize: 12, color: "var(--text-muted)" }}>{data.callCount} ligações</div>
                   {trend != null && (
-                    <div style={{ marginLeft: "auto", fontSize: 12, fontWeight: 700, color: trend >= 0 ? "var(--green)" : "var(--red)" }}>
+                    <div style={{ marginLeft: "auto", fontSize: 12, fontWeight: 600, color: trend >= 0 ? "var(--green)" : "var(--red)" }}>
                       {trend >= 0 ? "▲" : "▼"} {trend >= 0 ? "+" : ""}{Math.round(trend)} pts vs período anterior
                     </div>
                   )}
@@ -403,7 +403,7 @@ function DevelopmentModalDialog({ target, onClose }: { target: FeedbackModal; on
                     <div style={{ flex: 1, height: 6, background: "var(--bg-surface)", borderRadius: 3, overflow: "hidden" }}>
                       <div style={{ width: `${Math.max(0, Math.min(100, avg?.[key] ?? 0))}%`, height: "100%", background: devColor(avg?.[key] ?? 0) }} />
                     </div>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: devColor(avg?.[key] ?? 0), width: 26, textAlign: "right" }}>{Math.round(avg?.[key] ?? 0)}</div>
+                    <div style={{ fontSize: 11, fontWeight: 600, color: devColor(avg?.[key] ?? 0), width: 26, textAlign: "right" }}>{Math.round(avg?.[key] ?? 0)}</div>
                   </div>
                 ))}
 
@@ -423,7 +423,7 @@ function DevelopmentModalDialog({ target, onClose }: { target: FeedbackModal; on
                     {data.history.map((h: any, i: number) => (
                       <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 12, marginBottom: 4 }}>
                         <span style={{ color: "var(--text-muted)", width: 80 }}>{new Date(h.date).toLocaleDateString("pt-BR")}</span>
-                        <span style={{ fontWeight: 700, color: devColor(h.overall), width: 32 }}>{h.overall}</span>
+                        <span style={{ fontWeight: 600, color: devColor(h.overall), width: 32 }}>{h.overall}</span>
                         <span style={{ color: "var(--text-secondary)" }}>{h.result ?? "—"}</span>
                       </div>
                     ))}
@@ -442,7 +442,7 @@ function DevList({ title, items, color }: { title: string; items?: string[]; col
   if (!items || items.length === 0) return null;
   return (
     <div style={{ marginBottom: 10 }}>
-      <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text)", marginBottom: 4 }}>{title}</div>
+      <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text)", marginBottom: 4 }}>{title}</div>
       {items.map((it, i) => (
         <div key={i} style={{ fontSize: 12, color: "var(--text-secondary)", marginBottom: 3, lineHeight: 1.5, display: "flex", gap: 7 }}>
           <span style={{ color }}>•</span> <span>{it}</span>

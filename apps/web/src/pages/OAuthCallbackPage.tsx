@@ -61,8 +61,8 @@ export function OAuthCallbackPage() {
         )}
         {status === "success" && (
           <>
-            <CheckCircle size={32} style={{ marginBottom: 16, color: "var(--green)" }} />
-            <div style={{ fontSize: 15, fontWeight: 600, color: "var(--green)" }}>{message}</div>
+            <CheckCircle size={32} style={{ marginBottom: 16, color: "var(--green-dim)" }} />
+            <div style={{ fontSize: 15, fontWeight: 600, color: "var(--green-dim)" }}>{message}</div>
             <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 8 }}>
               Esta janela vai fechar automaticamente.
             </div>

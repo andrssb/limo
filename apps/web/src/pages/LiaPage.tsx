@@ -49,10 +49,10 @@ const dataBR = (iso: string | null) =>
 function Stat({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
   return (
     <div style={{ background: "var(--card-bg)", border: "1px solid var(--border)", borderRadius: 12, padding: "20px 22px" }}>
-      <div style={{ fontSize: 11, fontWeight: 700, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 }}>
+      <div style={{ fontSize: 11, fontWeight: 600, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 }}>
         {label}
       </div>
-      <div style={{ fontSize: 32, fontWeight: 900, color: "var(--accent)", lineHeight: 1 }}>{value}</div>
+      <div style={{ fontSize: 32, fontWeight: 600, color: "var(--accent)", lineHeight: 1 }}>{value}</div>
       {sub && <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>{sub}</div>}
     </div>
   );
@@ -64,7 +64,7 @@ function StageBar({ etapa, value, max }: { etapa: string; value: number; max: nu
     <div style={{ marginBottom: 14 }}>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 5 }}>
         <span style={{ fontWeight: 600, color: "var(--text)" }}>{etapa}</span>
-        <span style={{ fontWeight: 900, color: "var(--text)" }}>{value}</span>
+        <span style={{ fontWeight: 600, color: "var(--text)" }}>{value}</span>
       </div>
       <div style={{ background: "var(--border)", borderRadius: 4, height: 8 }}>
         <div style={{ height: 8, borderRadius: 4, background: STAGE_COLOR[etapa] ?? "var(--accent)", width: `${pct}%`, transition: "width 0.6s" }} />
@@ -76,7 +76,7 @@ function StageBar({ etapa, value, max }: { etapa: string; value: number; max: nu
 function StageBadge({ etapa }: { etapa: string }) {
   return (
     <span style={{
-      fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 6,
+      fontSize: 11, fontWeight: 600, padding: "2px 8px", borderRadius: 6,
       color: "#fff", background: STAGE_COLOR[etapa] ?? "#94a3b8", whiteSpace: "nowrap",
     }}>
       {etapa}
@@ -105,7 +105,7 @@ export function LiaPage() {
   const semLeads = leads.length === 0;
 
   const card = { background: "var(--card-bg)", border: "1px solid var(--border)", borderRadius: 12, padding: "22px 24px" } as const;
-  const cardTitle = { fontSize: 13, fontWeight: 900, color: "var(--text)", marginBottom: 18, display: "flex", alignItems: "center", gap: 8 } as const;
+  const cardTitle = { fontSize: 13, fontWeight: 600, color: "var(--text)", marginBottom: 18, display: "flex", alignItems: "center", gap: 8 } as const;
 
   return (
     <div style={{ padding: "32px 28px", maxWidth: 980 }}>
@@ -121,7 +121,7 @@ export function LiaPage() {
       {semLeads ? (
         <div style={{ ...card, textAlign: "center", padding: "40px 24px" }}>
           <Bot size={32} style={{ color: "var(--muted)", marginBottom: 12 }} />
-          <div style={{ fontSize: 15, fontWeight: 700, color: "var(--text)", marginBottom: 6 }}>
+          <div style={{ fontSize: 15, fontWeight: 600, color: "var(--text)", marginBottom: 6 }}>
             A Lia ainda não tem leads
           </div>
           <div style={{ fontSize: 13, color: "var(--muted)", maxWidth: 460, margin: "0 auto", lineHeight: 1.6 }}>

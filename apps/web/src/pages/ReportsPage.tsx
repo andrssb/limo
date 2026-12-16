@@ -156,7 +156,7 @@ export function ReportsPage() {
             <div className="page-title" style={{ display: "flex", alignItems: "center", gap: 10 }}>
               Relatórios semanais
               {isDemo && (
-                <span className="badge badge-gray" style={{ fontSize: 10, fontWeight: 700 }}>Dados de exemplo</span>
+                <span className="badge badge-gray" style={{ fontSize: 10, fontWeight: 600 }}>Dados de exemplo</span>
               )}
             </div>
             <div className="page-subtitle">
@@ -190,7 +190,7 @@ export function ReportsPage() {
                   </div>
                   <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
                     até {new Date(r.weekEnd).toLocaleDateString("pt-BR")}
-                    {r.emailSentAt && <span style={{ color: "var(--green)", marginLeft: 8 }}>✓ e-mail enviado</span>}
+                    {r.emailSentAt && <span style={{ color: "var(--green-dim)", marginLeft: 8 }}>✓ e-mail enviado</span>}
                   </div>
                   {r.reportData?.callsTotal !== undefined && (
                     <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 6 }}>
@@ -223,7 +223,7 @@ export function ReportsPage() {
                   </div>
                   <div className="metric-row">
                     <span className="metric-name">Taxa de conversão</span>
-                    <span className="metric-val" style={{ color: "var(--green)" }}>
+                    <span className="metric-val" style={{ color: "var(--green-dim)" }}>
                       {rd.conversionRate != null ? `${(rd.conversionRate * 100).toFixed(1)}%` : "—"}
                     </span>
                   </div>
@@ -255,7 +255,7 @@ export function ReportsPage() {
                         <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>{b.area}</div>
                         <div style={{ fontSize: 12.5, color: "var(--text-secondary)", marginBottom: 4 }}>{b.description}</div>
                         {b.recommendation && (
-                          <div style={{ fontSize: 12, color: "var(--green)" }}>→ {b.recommendation}</div>
+                          <div style={{ fontSize: 12, color: "var(--green-dim)" }}>→ {b.recommendation}</div>
                         )}
                       </div>
                     ))}
@@ -275,7 +275,7 @@ export function ReportsPage() {
                         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 12, color: "var(--text-secondary)" }}>
                           {m.callsCount != null && <span>{m.callsCount} ligações</span>}
                           {m.conversionRate != null && (
-                            <span style={{ color: "var(--green)" }}>{(m.conversionRate * 100).toFixed(0)}% conversão</span>
+                            <span style={{ color: "var(--green-dim)" }}>{(m.conversionRate * 100).toFixed(0)}% conversão</span>
                           )}
                           {m.avgTalkRatio != null && <span>Talk ratio: {(m.avgTalkRatio * 100).toFixed(0)}%</span>}
                         </div>
@@ -296,7 +296,7 @@ export function ReportsPage() {
                           </div>
                         )}
                         {m.weekGoal && (
-                          <div style={{ fontSize: 12, color: "var(--green)", marginTop: 4 }}>
+                          <div style={{ fontSize: 12, color: "var(--green-dim)", marginTop: 4 }}>
                             → Meta da semana: {m.weekGoal}
                           </div>
                         )}

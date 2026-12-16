@@ -53,7 +53,7 @@ export function QualificationInsightsPage() {
               key={key}
               onClick={() => setTab(key)}
               style={{
-                padding: "7px 14px", borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
+                padding: "7px 14px", borderRadius: 8, fontSize: 12.5, fontWeight: 600, cursor: "pointer", fontFamily: "inherit",
                 border: `1px solid ${tab === key ? "var(--green)" : "var(--border)"}`,
                 background: tab === key ? "var(--green-bg)" : "var(--bg-card)",
                 color: tab === key ? "var(--green)" : "var(--text-muted)",
@@ -162,7 +162,7 @@ function Stat({ label, value, color }: { label: string; value: React.ReactNode; 
   return (
     <div>
       <div style={{ fontSize: 10, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 1, marginBottom: 4 }}>{label}</div>
-      <div style={{ fontSize: 24, fontWeight: 800, color: color ?? "var(--text)" }}>{value}</div>
+      <div style={{ fontSize: 24, fontWeight: 600, color: color ?? "var(--text)" }}>{value}</div>
     </div>
   );
 }

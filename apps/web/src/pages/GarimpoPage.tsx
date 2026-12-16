@@ -25,7 +25,7 @@ interface PersonaQuota {
 }
 
 function StatusBadge({ status }: { status: string }) {
-  if (status === "done")    return <span style={{ color: "var(--green)", display: "flex", alignItems: "center", gap: 4, fontSize: 12 }}><CheckCircle size={13} /> Concluído</span>;
+  if (status === "done")    return <span style={{ color: "var(--green-dim)", display: "flex", alignItems: "center", gap: 4, fontSize: 12 }}><CheckCircle size={13} /> Concluído</span>;
   if (status === "running") return <span style={{ color: "var(--yellow)", display: "flex", alignItems: "center", gap: 4, fontSize: 12 }}><Loader2 size={13} className="spin" /> Rodando</span>;
   if (status === "failed")  return <span style={{ color: "var(--red)", display: "flex", alignItems: "center", gap: 4, fontSize: 12 }}><XCircle size={13} /> Falhou</span>;
   return <span style={{ color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 4, fontSize: 12 }}><Clock size={13} /> Aguardando</span>;
@@ -211,7 +211,7 @@ export function GarimpoPage() {
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12 }}>
               {PERSONA_PACKS.map((pack) => (
                 <div key={pack.size} className="card" style={{ padding: 14, textAlign: "center" }}>
-                  <div style={{ fontSize: 20, fontWeight: 700, color: "var(--green)" }}>+{pack.size}</div>
+                  <div style={{ fontSize: 20, fontWeight: 600, color: "var(--green-dim)" }}>+{pack.size}</div>
                   <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 8 }}>personas</div>
                   <div style={{ fontSize: 18, fontWeight: 600 }}>R$ {pack.priceBRL}</div>
                   <div style={{ fontSize: 10, color: "var(--text-muted)", marginBottom: 10 }}>

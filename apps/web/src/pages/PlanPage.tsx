@@ -169,10 +169,10 @@ export function PlanContent() {
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
             <div>
               <div style={{ fontSize: 12, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 0.5 }}>Plano atual</div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ fontSize: 22, fontWeight: 600, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: 8 }}>
                 {PLAN_LABEL[teamPlan] ?? teamPlan}
                 {!isPaid && (
-                  <span style={{ fontSize: 11, fontWeight: 700, color: "var(--yellow)", border: "1px solid var(--yellow)", borderRadius: 6, padding: "2px 8px" }}>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: "var(--yellow)", border: "1px solid var(--yellow)", borderRadius: 6, padding: "2px 8px" }}>
                     sem plano pago
                   </span>
                 )}
@@ -189,7 +189,7 @@ export function PlanContent() {
             <div style={{ marginTop: 18 }}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 6 }}>
                 <span style={{ color: "var(--text-secondary)" }}>Mapeamentos de personas usados no período</span>
-                <span style={{ fontWeight: 700, color: "var(--text-primary)" }}>
+                <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>
                   {quota.monthlyUsed} / {quota.monthlyAllowance}
                 </span>
               </div>
@@ -208,7 +208,7 @@ export function PlanContent() {
         {/* ── Oferta one-time sugerida ──────────────────────────────────── */}
         {suggestion && (
           <div className="card" style={{ padding: 20, border: "1px solid var(--green)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 700, color: "var(--green)", marginBottom: 4 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600, color: "var(--green-dim)", marginBottom: 4 }}>
               <Sparkles size={16} /> Sugestão para o seu ritmo
             </div>
             <div style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6, marginBottom: 16, maxWidth: 620 }}>
@@ -217,9 +217,9 @@ export function PlanContent() {
 
             <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
               <div className="card" style={{ padding: 16, textAlign: "center", minWidth: 150, background: "var(--bg)" }}>
-                <div style={{ fontSize: 26, fontWeight: 900, color: "var(--green)" }}>+{suggestion.pack.size}</div>
+                <div style={{ fontSize: 26, fontWeight: 600, color: "var(--green-dim)" }}>+{suggestion.pack.size}</div>
                 <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 6 }}>mapeamentos</div>
-                <div style={{ fontSize: 18, fontWeight: 700 }}>R$ {suggestion.pack.priceBRL}</div>
+                <div style={{ fontSize: 18, fontWeight: 600 }}>R$ {suggestion.pack.priceBRL}</div>
                 <div style={{ fontSize: 10, color: "var(--text-muted)" }}>
                   R$ {suggestion.pack.perUnit.toFixed(2).replace(".", ",")} cada
                 </div>
@@ -249,7 +249,7 @@ export function PlanContent() {
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12, marginTop: 16 }}>
                 {PERSONA_PACKS.map((pack) => (
                   <div key={pack.size} className="card" style={{ padding: 14, textAlign: "center", background: "var(--bg)" }}>
-                    <div style={{ fontSize: 20, fontWeight: 700, color: "var(--green)" }}>+{pack.size}</div>
+                    <div style={{ fontSize: 20, fontWeight: 600, color: "var(--green-dim)" }}>+{pack.size}</div>
                     <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 8 }}>personas</div>
                     <div style={{ fontSize: 16, fontWeight: 600 }}>R$ {pack.priceBRL}</div>
                     <div style={{ fontSize: 10, color: "var(--text-muted)", marginBottom: 10 }}>
@@ -272,7 +272,7 @@ export function PlanContent() {
 
         {/* ── Upgrade de plano ──────────────────────────────────────────── */}
         <div>
-          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text-secondary)", margin: "8px 2px 12px" }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text-secondary)", margin: "8px 2px 12px" }}>
             {isPaid ? "Mudar de plano" : "Escolher um plano"}
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16 }}>
@@ -292,20 +292,20 @@ export function PlanContent() {
                   }}
                 >
                   {plan.highlight && (
-                    <span style={{ position: "absolute", top: -10, left: 16, fontSize: 10, fontWeight: 800, background: "var(--green)", color: "#000", padding: "2px 8px", borderRadius: 6 }}>
+                    <span style={{ position: "absolute", top: -10, left: 16, fontSize: 10, fontWeight: 600, background: "var(--green)", color: "#000", padding: "2px 8px", borderRadius: 6 }}>
                       MAIS POPULAR
                     </span>
                   )}
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                    <span style={{ fontSize: 16, fontWeight: 800, color: "var(--text-primary)" }}>{plan.name}</span>
+                    <span style={{ fontSize: 16, fontWeight: 600, color: "var(--text-primary)" }}>{plan.name}</span>
                     {current && (
-                      <span style={{ fontSize: 10, fontWeight: 700, color: "var(--green)", border: "1px solid var(--green)", borderRadius: 6, padding: "2px 7px" }}>
+                      <span style={{ fontSize: 10, fontWeight: 600, color: "var(--green-dim)", border: "1px solid var(--green)", borderRadius: 6, padding: "2px 7px" }}>
                         SEU PLANO
                       </span>
                     )}
                   </div>
                   <div style={{ display: "flex", alignItems: "baseline", gap: 2 }}>
-                    <span style={{ fontSize: 26, fontWeight: 900, color: "var(--text-primary)" }}>{plan.price}</span>
+                    <span style={{ fontSize: 26, fontWeight: 600, color: "var(--text-primary)" }}>{plan.price}</span>
                     <span style={{ fontSize: 12, color: "var(--text-muted)" }}>{plan.period}</span>
                   </div>
                   <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: -6 }}>
@@ -314,7 +314,7 @@ export function PlanContent() {
                   <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                     {plan.features.map((f) => (
                       <div key={f} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <CheckCircle size={14} style={{ color: "var(--green)", flexShrink: 0 }} />
+                        <CheckCircle size={14} style={{ color: "var(--green-dim)", flexShrink: 0 }} />
                         <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>{f}</span>
                       </div>
                     ))}
@@ -365,7 +365,7 @@ export function PlanPage() {
 function Metric({ label, value, accent }: { label: string; value: number; accent?: boolean }) {
   return (
     <div>
-      <div style={{ fontSize: 20, fontWeight: 800, color: accent ? "var(--green)" : "var(--text-primary)" }}>{value}</div>
+      <div style={{ fontSize: 20, fontWeight: 600, color: accent ? "var(--green)" : "var(--text-primary)" }}>{value}</div>
       <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{label}</div>
     </div>
   );

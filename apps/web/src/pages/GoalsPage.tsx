@@ -147,7 +147,7 @@ export function GoalsPage() {
                       background: i === 0 ? "var(--green)" : i === 1 ? "#94a3b8" : i === 2 ? "#cd7f32" : "var(--bg-card)",
                       color: i < 3 ? (i === 0 ? "#1a2332" : "#fff") : "var(--text-muted)",
                       display: "flex", alignItems: "center", justifyContent: "center",
-                      fontWeight: 700, fontSize: 14, flexShrink: 0,
+                      fontWeight: 600, fontSize: 14, flexShrink: 0,
                     }}>
                       {i + 1}
                     </div>
@@ -166,7 +166,7 @@ export function GoalsPage() {
                       <ProgressBar value={u.calls} max={u.callsTarget} />
                     </div>
                     <div style={{ textAlign: "right" }}>
-                      <div style={{ fontSize: 22, fontWeight: 700, color: i === 0 ? "var(--green)" : "var(--text)" }}>{u.points}</div>
+                      <div style={{ fontSize: 22, fontWeight: 600, color: i === 0 ? "var(--green)" : "var(--text)" }}>{u.points}</div>
                       <div style={{ fontSize: 10, color: "var(--text-muted)" }}>pts</div>
                     </div>
                   </div>
@@ -239,7 +239,7 @@ export function GoalsPage() {
                   <div key={g.id} className="card" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
                     <div style={{ flex: 1 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                        <Target size={14} style={{ color: "var(--green)" }} />
+                        <Target size={14} style={{ color: "var(--green-dim)" }} />
                         <span style={{ fontSize: 14, fontWeight: 600 }}>
                           {METRIC_LABELS[g.metric]} — {g.target} {PERIOD_LABELS[g.period].toLowerCase()}
                           {g.userName && <span style={{ fontSize: 12, color: "var(--text-muted)", marginLeft: 8 }}>para {g.userName}</span>}
@@ -272,7 +272,7 @@ export function GoalsPage() {
                     background: "var(--bg-surface)", borderRadius: 10, padding: "16px 14px",
                     textAlign: "center", border: "1px solid rgba(163,230,53,0.2)",
                   }}>
-                    <div style={{ marginBottom: 8, color: "var(--green)" }}>{BADGE_ICON[a.badge] ?? <Award size={30} />}</div>
+                    <div style={{ marginBottom: 8, color: "var(--green-dim)" }}>{BADGE_ICON[a.badge] ?? <Award size={30} />}</div>
                     <div style={{ fontSize: 13, fontWeight: 600 }}>{a.label}</div>
                     <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 4 }}>
                       {new Date(a.unlockedAt).toLocaleDateString("pt-BR")}

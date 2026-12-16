@@ -63,7 +63,7 @@ export function RankingPage() {
 
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                  <span style={{ fontWeight: 900, fontSize: 15, color: "var(--text)" }}>
+                  <span style={{ fontWeight: 600, fontSize: 15, color: "var(--text)" }}>
                     {entry.name}
                   </span>
                   {entry.atRisk && (
@@ -71,7 +71,7 @@ export function RankingPage() {
                       background: "rgba(239,68,68,0.12)",
                       color: "#ef4444",
                       fontSize: 10,
-                      fontWeight: 700,
+                      fontWeight: 600,
                       padding: "2px 8px",
                       borderRadius: 99,
                     }}>
@@ -94,7 +94,7 @@ export function RankingPage() {
                 <div style={{ display: "flex", gap: 20, fontSize: 12, color: "var(--muted)" }}>
                   <span><Phone size={12} style={{ verticalAlign: "middle" }} /> {entry.callsThisMonth} ligações</span>
                   <span><User size={12} style={{ verticalAlign: "middle" }} /> {entry.contactsAdded} contatos</span>
-                  <span style={{ fontWeight: 700, color: "var(--text)" }}>
+                  <span style={{ fontWeight: 600, color: "var(--text)" }}>
                     {entry.goalProgress}% da meta
                   </span>
                 </div>

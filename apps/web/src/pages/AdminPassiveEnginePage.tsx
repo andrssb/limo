@@ -67,7 +67,7 @@ function fmtDate(s: string | null): string {
 
 function StatusBadge({ status }: { status: string }) {
   const base = { display: "flex", alignItems: "center", gap: 4, fontSize: 12 } as const;
-  if (status === "done")    return <span style={{ ...base, color: "var(--green)" }}><CheckCircle size={13} /> Concluído</span>;
+  if (status === "done")    return <span style={{ ...base, color: "var(--green-dim)" }}><CheckCircle size={13} /> Concluído</span>;
   if (status === "running") return <span style={{ ...base, color: "var(--yellow)" }}><Loader2 size={13} className="spin" /> Rodando</span>;
   if (status === "failed")  return <span style={{ ...base, color: "var(--red)" }}><XCircle size={13} /> Falhou</span>;
   if (status === "aborted") return <span style={{ ...base, color: "var(--text-muted)" }}><AlertTriangle size={13} /> Abortado</span>;
@@ -79,7 +79,7 @@ function Metric({ icon, label, value }: { icon: React.ReactNode; label: string; 
     <div className="card" style={{ padding: 14, display: "flex", alignItems: "center", gap: 10 }}>
       <div style={{ color: "var(--text-muted)" }}>{icon}</div>
       <div>
-        <div style={{ fontSize: 20, fontWeight: 700 }}>{value.toLocaleString("pt-BR")}</div>
+        <div style={{ fontSize: 20, fontWeight: 600 }}>{value.toLocaleString("pt-BR")}</div>
         <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{label}</div>
       </div>
     </div>

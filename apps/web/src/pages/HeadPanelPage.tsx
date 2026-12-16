@@ -36,8 +36,8 @@ function AssertivaPoolCard() {
     }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
         <Gauge size={16} style={{ color: "var(--accent)" }} />
-        <span style={{ fontSize: 13, fontWeight: 900, color: "var(--text)" }}>Pool de enriquecimento</span>
-        <span className="badge badge-gray" style={{ fontSize: 10, fontWeight: 700, marginLeft: "auto" }}>
+        <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text)" }}>Pool de enriquecimento</span>
+        <span className="badge badge-gray" style={{ fontSize: 10, fontWeight: 600, marginLeft: "auto" }}>
           {usage.source === "official" ? "Saldo oficial" : "Estimado"}
         </span>
       </div>
@@ -81,10 +81,10 @@ function Stat({ label, value, sub }: { label: string; value: string | number; su
       borderRadius: 12,
       padding: "20px 22px",
     }}>
-      <div style={{ fontSize: 11, fontWeight: 700, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 }}>
+      <div style={{ fontSize: 11, fontWeight: 600, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8 }}>
         {label}
       </div>
-      <div style={{ fontSize: 32, fontWeight: 900, color: "var(--accent)", lineHeight: 1 }}>{value}</div>
+      <div style={{ fontSize: 32, fontWeight: 600, color: "var(--accent)", lineHeight: 1 }}>{value}</div>
       {sub && <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>{sub}</div>}
     </div>
   );
@@ -96,7 +96,7 @@ function FunnelBar({ label, value, max, color }: { label: string; value: number;
     <div style={{ marginBottom: 14 }}>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 5 }}>
         <span style={{ fontWeight: 600, color: "var(--text)" }}>{label}</span>
-        <span style={{ fontWeight: 900, color: "var(--text)" }}>{value} <span style={{ color: "var(--muted)", fontWeight: 400 }}>({pct}%)</span></span>
+        <span style={{ fontWeight: 600, color: "var(--text)" }}>{value} <span style={{ color: "var(--muted)", fontWeight: 400 }}>({pct}%)</span></span>
       </div>
       <div style={{ background: "var(--border)", borderRadius: 4, height: 8 }}>
         <div style={{ height: 8, borderRadius: 4, background: color, width: `${pct}%`, transition: "width 0.6s" }} />
@@ -149,7 +149,7 @@ export function HeadPanelPage() {
         <div className="page-title" style={{ display: "flex", alignItems: "center", gap: 10 }}>
           Painel Head
           {isDemo && (
-            <span className="badge badge-gray" style={{ fontSize: 10, fontWeight: 700 }}>Dados de exemplo</span>
+            <span className="badge badge-gray" style={{ fontSize: 10, fontWeight: 600 }}>Dados de exemplo</span>
           )}
         </div>
         <div className="page-subtitle">
@@ -173,7 +173,7 @@ export function HeadPanelPage() {
       <div className="head-cols">
         {/* Funil de prospecção */}
         <div style={{ background: "var(--card-bg)", border: "1px solid var(--border)", borderRadius: 12, padding: "22px 24px" }}>
-          <div style={{ fontSize: 13, fontWeight: 900, color: "var(--text)", marginBottom: 18 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text)", marginBottom: 18 }}>
             Funil de Prospecção (últimos 3 meses)
           </div>
           <FunnelBar label="Total de ligações" value={view.funnel.totalCalls} max={view.funnel.totalCalls} color="#6366f1" />
@@ -189,7 +189,7 @@ export function HeadPanelPage() {
 
         {/* Fontes de lead */}
         <div style={{ background: "var(--card-bg)", border: "1px solid var(--border)", borderRadius: 12, padding: "22px 24px" }}>
-          <div style={{ fontSize: 13, fontWeight: 900, color: "var(--text)", marginBottom: 18 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text)", marginBottom: 18 }}>
             Fontes de Lead
           </div>
           {view.sources.map((s) => (
@@ -202,7 +202,7 @@ export function HeadPanelPage() {
 
         {/* Análise de ICP */}
         <div style={{ background: "var(--card-bg)", border: "1px solid var(--border)", borderRadius: 12, padding: "22px 24px" }}>
-          <div style={{ fontSize: 13, fontWeight: 900, color: "var(--text)", marginBottom: 8 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text)", marginBottom: 8 }}>
             Análise de ICP
           </div>
           <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 16 }}>
@@ -212,7 +212,7 @@ export function HeadPanelPage() {
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {["Empresas de 50–500 funcionários", "Setor de tecnologia e serviços", "Decisores: CEO, Diretor Comercial", "Ciclo de venda: 15–45 dias"].map((item) => (
                 <div key={item} style={{ display: "flex", gap: 8, fontSize: 13, color: "var(--text)" }}>
-                  <span style={{ color: "var(--accent)", fontWeight: 900, flexShrink: 0 }}>✓</span>
+                  <span style={{ color: "var(--accent)", fontWeight: 600, flexShrink: 0 }}>✓</span>
                   {item}
                 </div>
               ))}
@@ -226,28 +226,28 @@ export function HeadPanelPage() {
 
         {/* Forecast e burn rate */}
         <div style={{ background: "var(--card-bg)", border: "1px solid var(--border)", borderRadius: 12, padding: "22px 24px" }}>
-          <div style={{ fontSize: 13, fontWeight: 900, color: "var(--text)", marginBottom: 16 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text)", marginBottom: 16 }}>
             Forecast & Burn Rate
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", background: "var(--bg, #f4f7fb)", borderRadius: 8 }}>
               <span style={{ fontSize: 13, color: "var(--muted)" }}>Projeção de ligações no mês</span>
-              <span style={{ fontSize: 18, fontWeight: 900, color: "var(--text)" }}>{view.forecastCalls}</span>
+              <span style={{ fontSize: 18, fontWeight: 600, color: "var(--text)" }}>{view.forecastCalls}</span>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", background: "var(--bg, #f4f7fb)", borderRadius: 8 }}>
               <span style={{ fontSize: 13, color: "var(--muted)" }}>Meta total do time</span>
-              <span style={{ fontSize: 18, fontWeight: 900, color: "var(--text)" }}>{view.totalTarget}</span>
+              <span style={{ fontSize: 18, fontWeight: 600, color: "var(--text)" }}>{view.totalTarget}</span>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", background: "var(--bg, #f4f7fb)", borderRadius: 8 }}>
               <span style={{ fontSize: 13, color: "var(--muted)" }}>Listas ativas (burn rate)</span>
-              <span style={{ fontSize: 18, fontWeight: 900, color: "var(--text)" }}>{view.listsCount} listas · {view.totalContacts} contatos</span>
+              <span style={{ fontSize: 18, fontWeight: 600, color: "var(--text)" }}>{view.listsCount} listas · {view.totalContacts} contatos</span>
             </div>
             <div style={{
               padding: "10px 14px",
               background: view.forecastCalls >= view.totalTarget ? "rgba(163,230,53,0.1)" : "rgba(239,68,68,0.08)",
               borderRadius: 8,
               fontSize: 13,
-              fontWeight: 700,
+              fontWeight: 600,
               color: view.forecastCalls >= view.totalTarget ? "#4a7c00" : "#ef4444",
             }}>
               {view.forecastCalls >= view.totalTarget

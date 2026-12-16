@@ -198,7 +198,7 @@ function CalendarSection() {
 
       {status?.connected && status.connection ? (
         <div style={{ background: "var(--bg-surface)", borderRadius: 8, padding: "12px 14px" }}>
-          <div style={{ fontSize: 13, color: "var(--green)", fontWeight: 600, marginBottom: 4 }}>
+          <div style={{ fontSize: 13, color: "var(--green-dim)", fontWeight: 600, marginBottom: 4 }}>
             ✓ {status.connection.accountEmail}
           </div>
           <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
@@ -308,7 +308,7 @@ function WhatsAppSection() {
 
       {status === "connected" && phone && (
         <div style={{ background: "var(--bg-surface)", borderRadius: 8, padding: "12px 14px", marginBottom: 14 }}>
-          <div style={{ fontSize: 13, color: "var(--green)", fontWeight: 600, marginBottom: 4 }}>
+          <div style={{ fontSize: 13, color: "var(--green-dim)", fontWeight: 600, marginBottom: 4 }}>
             ✓ Conectado — {phone}
           </div>
           {connectedAt && (
@@ -436,7 +436,7 @@ function CRMSection() {
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 {conn ? (
                   <>
-                    <span style={{ fontSize: 11, color: "var(--green)" }}>✓ Conectado</span>
+                    <span style={{ fontSize: 11, color: "var(--green-dim)" }}>✓ Conectado</span>
                     <button
                       className="btn btn-danger btn-sm"
                       onClick={() => disconnectCRM(key)}
@@ -460,7 +460,7 @@ function CRMSection() {
       </div>
 
       <div style={{ marginTop: 14, padding: "10px 14px", background: "var(--bg-surface)", borderRadius: 8, fontSize: 12, color: "var(--text-muted)", borderLeft: "3px solid var(--border-light)" }}>
-        Para ativar um CRM, configure as chaves de API no arquivo <code style={{ color: "var(--green)", fontSize: 11 }}>.env</code>:
+        Para ativar um CRM, configure as chaves de API no arquivo <code style={{ color: "var(--green-dim)", fontSize: 11 }}>.env</code>:
         {" "}<code style={{ color: "var(--text-secondary)", fontSize: 11 }}>HUBSPOT_CLIENT_ID</code>,
         {" "}<code style={{ color: "var(--text-secondary)", fontSize: 11 }}>PIPEDRIVE_CLIENT_ID</code> etc.
       </div>

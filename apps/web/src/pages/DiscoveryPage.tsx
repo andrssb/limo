@@ -42,7 +42,7 @@ function ConfidenceBadge({ value }: { value: number }) {
   const color = value >= 80 ? "#16a34a" : value >= 50 ? "#d97706" : "#9ca3af";
   const bg    = value >= 80 ? "rgba(22,163,74,0.1)" : value >= 50 ? "rgba(217,119,6,0.1)" : "rgba(156,163,175,0.1)";
   return (
-    <span style={{ fontSize: 9, color, background: bg, padding: "1px 5px", borderRadius: 3, fontWeight: 900, marginLeft: 4 }}>
+    <span style={{ fontSize: 9, color, background: bg, padding: "1px 5px", borderRadius: 3, fontWeight: 600, marginLeft: 4 }}>
       {value}%
     </span>
   );
@@ -241,7 +241,7 @@ export function DiscoveryPage() {
                       {/* Header row */}
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontWeight: 700, fontSize: 13, color: "var(--text-primary)" }}>
+                          <div style={{ fontWeight: 600, fontSize: 13, color: "var(--text-primary)" }}>
                             {displayName(c)}
                           </div>
                           {c.trade_name && c.legal_name !== c.trade_name && (

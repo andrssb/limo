@@ -179,7 +179,7 @@ export function RegisterPage() {
     <div className="login-page">
       <div className="login-box signup-typeform">
         <div className="login-logo">
-          <img src="/logo_oficial.png" alt="Limo" className="login-logo-img" />
+          <img src="/limo-mark.png" alt="" className="login-logo-img" /><span className="login-brand-name">Limo</span>
         </div>
 
         {/* ─── Passo 1: dados básicos ─────────────────────────────────────── */}
@@ -226,17 +226,17 @@ export function RegisterPage() {
             <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               <button type="button" style={cardBtn} onMouseEnter={hoverOn} onMouseLeave={hoverOff}
                 onClick={() => setStep("feature")}>
-                <UserCircle size={28} style={{ color: "var(--green)", flexShrink: 0 }} />
+                <UserCircle size={28} style={{ color: "var(--green-dim)", flexShrink: 0 }} />
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: 14, color: "var(--text-primary)" }}>Acesso individual</div>
+                  <div style={{ fontWeight: 600, fontSize: 14, color: "var(--text-primary)" }}>Acesso individual</div>
                   <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>Vou usar o Limo sozinho</div>
                 </div>
               </button>
               <button type="button" style={cardBtn} onMouseEnter={hoverOn} onMouseLeave={hoverOff}
                 onClick={chooseTeam}>
-                <Users size={28} style={{ color: "var(--green)", flexShrink: 0 }} />
+                <Users size={28} style={{ color: "var(--green-dim)", flexShrink: 0 }} />
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: 14, color: "var(--text-primary)" }}>Faço parte de um time</div>
+                  <div style={{ fontWeight: 600, fontSize: 14, color: "var(--text-primary)" }}>Faço parte de um time</div>
                   <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>Outras pessoas da empresa vão usar</div>
                 </div>
               </button>
@@ -256,9 +256,9 @@ export function RegisterPage() {
                 return (
                   <button key={f.id} type="button" style={cardBtn} onMouseEnter={hoverOn} onMouseLeave={hoverOff}
                     onClick={() => { setTopFeature(f.id); setStep("account"); }}>
-                    <Icon size={24} style={{ color: "var(--green)", flexShrink: 0 }} />
+                    <Icon size={24} style={{ color: "var(--green-dim)", flexShrink: 0 }} />
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: 14, color: "var(--text-primary)" }}>{f.label}</div>
+                      <div style={{ fontWeight: 600, fontSize: 14, color: "var(--text-primary)" }}>{f.label}</div>
                       <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>{f.desc}</div>
                     </div>
                   </button>
@@ -290,7 +290,7 @@ export function RegisterPage() {
         {/* ─── Time: checando domínio ─────────────────────────────────────── */}
         {step === "team-check" && (
           <div style={{ textAlign: "center", padding: "32px 0" }}>
-            <Sparkles size={32} style={{ color: "var(--green)", marginBottom: 14 }} />
+            <Sparkles size={32} style={{ color: "var(--green-dim)", marginBottom: 14 }} />
             <div style={{ fontSize: 14, color: "var(--text-secondary)" }}>Verificando seu time...</div>
           </div>
         )}
@@ -298,8 +298,8 @@ export function RegisterPage() {
         {/* ─── Time COM Limo: pedir convite ───────────────────────────────── */}
         {step === "team-message" && (
           <div style={{ textAlign: "center" }}>
-            <Mail size={40} style={{ marginBottom: 16, color: "var(--green)" }} />
-            <div style={{ fontSize: 16, fontWeight: 700, color: "var(--text-primary)", marginBottom: 12 }}>
+            <Mail size={40} style={{ marginBottom: 16, color: "var(--green-dim)" }} />
+            <div style={{ fontSize: 16, fontWeight: 600, color: "var(--text-primary)", marginBottom: 12 }}>
               Seu time já usa o Limo!
             </div>
             <p style={{ fontSize: 14, color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: 24 }}>
@@ -346,7 +346,7 @@ export function RegisterPage() {
 function Header({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <div style={{ textAlign: "center", marginBottom: 30 }}>
-      <div style={{ fontSize: 19, fontWeight: 800, color: "var(--text-primary)", marginBottom: 8, lineHeight: 1.3 }}>{title}</div>
+      <div style={{ fontSize: 19, fontWeight: 600, color: "var(--text-primary)", marginBottom: 8, lineHeight: 1.3 }}>{title}</div>
       <div style={{ fontSize: 13, color: "var(--text-muted)", lineHeight: 1.5 }}>{subtitle}</div>
     </div>
   );
@@ -378,7 +378,7 @@ function BackBtn({ onClick, inline }: { onClick: () => void; inline?: boolean })
 function LoginHint() {
   return (
     <p style={{ textAlign: "center", marginTop: 22, fontSize: 13, color: "var(--text-muted)" }}>
-      Já tem conta? <Link to="/login" style={{ color: "var(--green)" }}>Entrar</Link>
+      Já tem conta? <Link to="/login" style={{ color: "var(--green-dim)" }}>Entrar</Link>
     </p>
   );
 }

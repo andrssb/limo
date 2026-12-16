@@ -219,7 +219,7 @@ function CallCard({ call, analysis, expanded, loadingAnalysis, onToggle }: {
               onClick={onToggle}
               style={{
                 marginLeft: "auto", background: "none", border: "none",
-                color: "var(--green)", cursor: "pointer",
+                color: "var(--green-dim)", cursor: "pointer",
                 fontSize: 12, fontFamily: "inherit", padding: 0,
               }}
             >
@@ -256,9 +256,9 @@ function CallCard({ call, analysis, expanded, loadingAnalysis, onToggle }: {
             <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: 8, padding: "14px 16px", marginBottom: 14 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
                 <div style={{
-                  fontSize: 24, fontWeight: 900, lineHeight: 1,
+                  fontSize: 24, fontWeight: 600, lineHeight: 1,
                   color: scoreColor(analysis.score.overall),
-                }}>{Math.round(analysis.score.overall)}<span style={{ fontSize: 12, color: "var(--text-muted)", fontWeight: 700 }}>/100</span></div>
+                }}>{Math.round(analysis.score.overall)}<span style={{ fontSize: 12, color: "var(--text-muted)", fontWeight: 600 }}>/100</span></div>
                 <div style={{ fontSize: 11.5, color: "var(--text-secondary)", lineHeight: 1.5 }}>{analysis.score.rationale}</div>
               </div>
               {([
@@ -273,7 +273,7 @@ function CallCard({ call, analysis, expanded, loadingAnalysis, onToggle }: {
                   <div style={{ flex: 1, height: 6, background: "var(--bg-surface)", borderRadius: 3, overflow: "hidden" }}>
                     <div style={{ width: `${Math.max(0, Math.min(100, val))}%`, height: "100%", background: scoreColor(val) }} />
                   </div>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: scoreColor(val), width: 28, textAlign: "right" }}>{Math.round(val)}</div>
+                  <div style={{ fontSize: 11, fontWeight: 600, color: scoreColor(val), width: 28, textAlign: "right" }}>{Math.round(val)}</div>
                 </div>
               ))}
             </div>
@@ -286,13 +286,13 @@ function CallCard({ call, analysis, expanded, loadingAnalysis, onToggle }: {
               {analysis.frameworks.filter((f: any) => f.detected).map((f: any, i: number) => (
                 <div key={i} style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: 8, padding: "10px 12px", marginBottom: 8 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                    <span style={{ fontSize: 12, fontWeight: 800, color: "var(--text)" }}>{f.name}</span>
-                    <span style={{ fontSize: 10, fontWeight: 700, color: scoreColor(f.completeness) }}>{Math.round(f.completeness)}% completo</span>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text)" }}>{f.name}</span>
+                    <span style={{ fontSize: 10, fontWeight: 600, color: scoreColor(f.completeness) }}>{Math.round(f.completeness)}% completo</span>
                   </div>
                   {f.note && <div style={{ fontSize: 11.5, color: "var(--text-secondary)", marginBottom: 6, lineHeight: 1.5 }}>{f.note}</div>}
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
                     {f.stepsCovered?.map((s: string, j: number) => (
-                      <span key={`c${j}`} style={{ fontSize: 10, color: "var(--green)", background: "rgba(163,230,53,0.1)", borderRadius: 4, padding: "2px 7px" }}>✓ {s}</span>
+                      <span key={`c${j}`} style={{ fontSize: 10, color: "var(--green-dim)", background: "rgba(163,230,53,0.1)", borderRadius: 4, padding: "2px 7px" }}>✓ {s}</span>
                     ))}
                     {f.stepsMissed?.map((s: string, j: number) => (
                       <span key={`m${j}`} style={{ fontSize: 10, color: "var(--red)", background: "rgba(239,68,68,0.1)", borderRadius: 4, padding: "2px 7px" }}>✗ {s}</span>
@@ -306,7 +306,7 @@ function CallCard({ call, analysis, expanded, loadingAnalysis, onToggle }: {
           {/* Fase 3 — Conversão / perda */}
           {analysis.outcome && (
             <div style={{ background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: 8, padding: "12px 14px", marginBottom: 14 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: analysis.outcome.converted ? "var(--green)" : "var(--yellow)", marginBottom: 8 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: analysis.outcome.converted ? "var(--green)" : "var(--yellow)", marginBottom: 8 }}>
                 {analysis.outcome.converted ? "✓ Converteu — fatores de sucesso" : "Não converteu — diagnóstico"}
               </div>
               <OutcomeList label="Fatores de conversão" items={analysis.outcome.conversionFactors} color="var(--green)" />
@@ -334,7 +334,7 @@ function CallCard({ call, analysis, expanded, loadingAnalysis, onToggle }: {
               <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text)", marginBottom: 3 }}>{s.title}</div>
               <div style={{ fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.6 }}>{s.body}</div>
               {s.recommendedResponse && (
-                <div style={{ fontSize: 11.5, color: "var(--green)", marginTop: 4 }}>→ {s.recommendedResponse}</div>
+                <div style={{ fontSize: 11.5, color: "var(--green-dim)", marginTop: 4 }}>→ {s.recommendedResponse}</div>
               )}
             </div>
           ))}
@@ -443,7 +443,7 @@ function NewCallModal({ onClose, onSaved }: { onClose: () => void; onSaved: () =
         </div>
 
         {phase === "done" ? (
-          <div style={{ textAlign: "center", padding: "20px 0", color: "var(--green)", fontSize: 13 }}>
+          <div style={{ textAlign: "center", padding: "20px 0", color: "var(--green-dim)", fontSize: 13 }}>
             ✓ Ligação registrada!{audioFile ? " Áudio em processamento." : ""}
           </div>
         ) : (
@@ -482,7 +482,7 @@ function NewCallModal({ onClose, onSaved }: { onClose: () => void; onSaved: () =
                 </div>
               )}
               {contactId && (
-                <div style={{ fontSize: 11, color: "var(--green)", marginTop: 4 }}>✓ {contactLabel}</div>
+                <div style={{ fontSize: 11, color: "var(--green-dim)", marginTop: 4 }}>✓ {contactLabel}</div>
               )}
             </div>
 
@@ -594,7 +594,7 @@ function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <div style={{ fontSize: 10, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 1, marginBottom: 2 }}>{label}</div>
-      <div style={{ fontSize: 20, fontWeight: 700, color: "var(--text)" }}>{value}</div>
+      <div style={{ fontSize: 20, fontWeight: 600, color: "var(--text)" }}>{value}</div>
     </div>
   );
 }

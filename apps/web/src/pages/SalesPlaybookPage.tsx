@@ -149,7 +149,7 @@ export function SalesPlaybookPage() {
             <div style={{ flex: 1, overflowY: "auto", padding: "4px 0", display: "flex", flexDirection: "column", gap: 12 }}>
               {messages.length === 0 && (
                 <div style={{ textAlign: "center", padding: "60px 20px", color: "var(--text-muted)" }}>
-                  <Brain size={36} style={{ marginBottom: 12, color: "var(--green)" }} />
+                  <Brain size={36} style={{ marginBottom: 12, color: "var(--green-dim)" }} />
                   <div style={{ fontWeight: 600, marginBottom: 8 }}>Coach IA de Vendas</div>
                   <div style={{ fontSize: 13, maxWidth: 400, margin: "0 auto" }}>
                     Pergunte sobre técnicas de cold call, como superar objeções, espelhamento, qualificação BANT/SPIN, rapport ou qualquer dúvida sobre vendas.
@@ -240,7 +240,7 @@ export function SalesPlaybookPage() {
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div className="card" style={{ background: "rgba(0,210,100,0.06)", borderColor: "var(--green)" }}>
               <div style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6 }}>
-                <strong style={{ color: "var(--green)" }}>Como funciona:</strong> Adicione URLs de artigos, vídeos do YouTube ou textos com técnicas de vendas. A IA extrai frameworks, scripts e técnicas e usa no coaching ao vivo.
+                <strong style={{ color: "var(--green-dim)" }}>Como funciona:</strong> Adicione URLs de artigos, vídeos do YouTube ou textos com técnicas de vendas. A IA extrai frameworks, scripts e técnicas e usa no coaching ao vivo.
               </div>
             </div>
 

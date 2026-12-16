@@ -158,7 +158,7 @@ export function ListDetailPage() {
         {/* Enrichment results */}
         {enrichment && (
           <div className="card" style={{ borderLeft: "3px solid var(--green)" }}>
-            <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 12, color: "var(--green)" }}>✦ Inteligência de Gatilho</div>
+            <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 12, color: "var(--green-dim)" }}>✦ Inteligência de Gatilho</div>
             {enrichment.resumo && (
               <div style={{ fontSize: 13, color: "var(--text)", marginBottom: 14, padding: "10px 12px", background: "var(--bg-surface)", borderRadius: 8 }}>
                 {enrichment.resumo}
@@ -171,7 +171,7 @@ export function ListDetailPage() {
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   {enrichment.dores.map((d: string, i: number) => (
                     <div key={i} style={{ fontSize: 13, padding: "8px 12px", background: "var(--bg-surface)", borderRadius: 6, display: "flex", gap: 8 }}>
-                      <span style={{ color: "var(--green)" }}>•</span> {d}
+                      <span style={{ color: "var(--green-dim)" }}>•</span> {d}
                     </div>
                   ))}
                 </div>

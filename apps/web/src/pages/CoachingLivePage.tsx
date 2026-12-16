@@ -102,7 +102,7 @@ export function CoachingLivePage() {
     }}>
       <div style={{ textAlign: "center", marginBottom: 32 }}>
         <div style={{ marginBottom: 8, color: "#a3e635" }}><Mic2 size={40} strokeWidth={1.5} /></div>
-        <div style={{ fontSize: 20, fontWeight: 900, color: "#a3e635", marginBottom: 4 }}>Coaching ao Vivo</div>
+        <div style={{ fontSize: 20, fontWeight: 600, color: "#a3e635", marginBottom: 4 }}>Coaching ao Vivo</div>
         <div style={{ fontSize: 13, color: "#8898aa" }}>As sugestões aparecem no side panel da extensão</div>
       </div>
 
@@ -110,7 +110,7 @@ export function CoachingLivePage() {
         <div style={{ textAlign: "center" }}>
           <button onClick={start} style={{
             background: "#a3e635", color: "#1a2332", border: "none", borderRadius: 10,
-            padding: "14px 36px", fontSize: 15, fontWeight: 900, cursor: "pointer",
+            padding: "14px 36px", fontSize: 15, fontWeight: 600, cursor: "pointer",
           }}>
             Iniciar Coaching
           </button>
@@ -122,7 +122,7 @@ export function CoachingLivePage() {
         <div style={{ textAlign: "center" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, justifyContent: "center", marginBottom: 20 }}>
             <div style={{ width: 12, height: 12, borderRadius: "50%", background: "#ef4444", animation: "pulse 1.5s ease-in-out infinite" }} />
-            <span style={{ color: "#ef4444", fontWeight: 700, fontSize: 15 }}>Gravando</span>
+            <span style={{ color: "#ef4444", fontWeight: 600, fontSize: 15 }}>Gravando</span>
             {processing && <span style={{ color: "#8898aa", fontSize: 13 }}>processando...</span>}
           </div>
           {transcript && (
@@ -132,7 +132,7 @@ export function CoachingLivePage() {
           )}
           <button onClick={stop} style={{
             background: "#374151", color: "#ef4444", border: "1px solid #ef4444",
-            borderRadius: 8, padding: "10px 28px", fontSize: 14, fontWeight: 700, cursor: "pointer",
+            borderRadius: 8, padding: "10px 28px", fontSize: 14, fontWeight: 600, cursor: "pointer",
           }}>
             ■ Encerrar
           </button>
@@ -142,10 +142,10 @@ export function CoachingLivePage() {
       {status === "ended" && (
         <div style={{ textAlign: "center" }}>
           <div style={{ marginBottom: 12, color: "#a3e635" }}><CheckCircle2 size={32} strokeWidth={1.5} /></div>
-          <div style={{ color: "#a3e635", fontWeight: 700, marginBottom: 16 }}>Sessão encerrada</div>
+          <div style={{ color: "#a3e635", fontWeight: 600, marginBottom: 16 }}>Sessão encerrada</div>
           <button onClick={() => { setStatus("idle"); setTranscript(""); setSessionId(null); sessionRef.current = null; }} style={{
             background: "#a3e635", color: "#1a2332", border: "none", borderRadius: 8,
-            padding: "10px 24px", fontSize: 14, fontWeight: 900, cursor: "pointer",
+            padding: "10px 24px", fontSize: 14, fontWeight: 600, cursor: "pointer",
           }}>
             Nova sessão
           </button>

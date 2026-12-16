@@ -80,9 +80,9 @@ export function DashboardPage() {
             padding: "14px 18px", borderRadius: 10, marginBottom: 16,
             background: "rgba(163,230,53,0.12)", border: "1px solid rgba(163,230,53,0.35)",
           }}>
-            <CheckCircle size={18} style={{ color: "var(--green)", flexShrink: 0 }} />
+            <CheckCircle size={18} style={{ color: "var(--green-dim)", flexShrink: 0 }} />
             <div>
-              <div style={{ fontWeight: 700, fontSize: 14, color: "var(--text-primary)" }}>
+              <div style={{ fontWeight: 600, fontSize: 14, color: "var(--text-primary)" }}>
                 Pagamento confirmado!
               </div>
               <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
@@ -109,7 +109,7 @@ export function DashboardPage() {
                   {alert.severity === "critical" ? <AlertOctagon size={18} strokeWidth={2} /> : <AlertTriangle size={18} strokeWidth={2} />}
                 </span>
                 <div>
-                  <div style={{ fontWeight: 700, fontSize: 13, color: "var(--text)" }}>
+                  <div style={{ fontWeight: 600, fontSize: 13, color: "var(--text)" }}>
                     Alerta de Performance
                   </div>
                   <div style={{ fontSize: 13, color: "var(--text-secondary)", marginTop: 2 }}>
@@ -203,7 +203,7 @@ export function DashboardPage() {
                     <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>{b.area}</div>
                     <div style={{ fontSize: 12.5, color: "var(--text-secondary)" }}>{b.description}</div>
                     {b.recommendation && (
-                      <div style={{ fontSize: 12, color: "var(--green)", marginTop: 4 }}>
+                      <div style={{ fontSize: 12, color: "var(--green-dim)", marginTop: 4 }}>
                         → {b.recommendation}
                       </div>
                     )}

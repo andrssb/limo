@@ -3,7 +3,7 @@ import { apiFetch, cachedGet } from "../lib/api";
 import { Plus, Trash2, Loader2, CheckCircle, Clock, Link, FileText, BookOpen, Lightbulb } from "lucide-react";
 
 const STATUS_ICON: Record<string, React.ReactNode> = {
-  done:       <CheckCircle size={13} style={{ color: "var(--green)" }} />,
+  done:       <CheckCircle size={13} style={{ color: "var(--green-dim)" }} />,
   processing: <Loader2 size={13} className="spin" style={{ color: "var(--yellow)" }} />,
   pending:    <Clock size={13} style={{ color: "var(--text-muted)" }} />,
   failed:     <span style={{ fontSize: 12, color: "var(--red)" }}>✕</span>,
@@ -161,7 +161,7 @@ export function ProductEducationPage() {
 
                 {expanded === m.id && m.aiSummary && (
                   <div style={{ marginTop: 12, padding: "12px 14px", background: "var(--bg-surface)", borderRadius: 8, borderLeft: "3px solid var(--green)" }}>
-                    <div style={{ fontSize: 11, fontWeight: 600, color: "var(--green)", marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                    <div style={{ fontSize: 11, fontWeight: 600, color: "var(--green-dim)", marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.05em" }}>
                       Resumo extraído pela IA
                     </div>
                     <pre style={{ fontSize: 12, color: "var(--text)", whiteSpace: "pre-wrap", fontFamily: "inherit", margin: 0 }}>
@@ -182,7 +182,7 @@ export function ProductEducationPage() {
         )}
 
         <div style={{ display: "flex", alignItems: "flex-start", gap: 8, padding: "12px 16px", background: "var(--bg-surface)", borderRadius: 8, fontSize: 12, color: "var(--text-muted)", borderLeft: "3px solid var(--border-light)" }}>
-          <Lightbulb size={14} style={{ flexShrink: 0, marginTop: 1, color: "var(--green)" }} />
+          <Lightbulb size={14} style={{ flexShrink: 0, marginTop: 1, color: "var(--green-dim)" }} />
           <span>Quanto mais materiais você adicionar, mais preciso será o coaching ao vivo. Adicione o site principal, landing pages, decks de vendas (como texto) e páginas de produto.</span>
         </div>
       </div>

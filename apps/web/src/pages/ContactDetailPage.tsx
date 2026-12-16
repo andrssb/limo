@@ -201,9 +201,9 @@ export function ContactDetailPage() {
             <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 16 }}>
               <div style={{
                 width: 52, height: 52, borderRadius: "50%",
-                background: "var(--green-bg)", color: "var(--green)",
+                background: "var(--green-bg)", color: "var(--green-dim)",
                 display: "flex", alignItems: "center", justifyContent: "center",
-                fontSize: 18, fontWeight: 700, flexShrink: 0,
+                fontSize: 18, fontWeight: 600, flexShrink: 0,
               }}>{initials}</div>
               <div>
                 <div style={{ fontWeight: 600, fontSize: 15 }}>{contact.firstName} {contact.lastName}</div>
@@ -216,7 +216,7 @@ export function ContactDetailPage() {
               {contact.email && (
                 <div style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 8 }}>
                   <span style={{ color: "var(--text-muted)", width: 14, display: "inline-flex" }}><Mail size={13} /></span>
-                  <a href={`mailto:${contact.email}`} style={{ color: "var(--green)" }}>{contact.email}</a>
+                  <a href={`mailto:${contact.email}`} style={{ color: "var(--green-dim)" }}>{contact.email}</a>
                 </div>
               )}
               {contact.phone && (
@@ -277,7 +277,7 @@ export function ContactDetailPage() {
                   disabled={updatingTemp}
                   style={{
                     flex: 1, padding: "7px 4px", borderRadius: 8, cursor: "pointer",
-                    fontFamily: "inherit", fontSize: 12, fontWeight: 900,
+                    fontFamily: "inherit", fontSize: 12, fontWeight: 600,
                     border: `1px solid ${contact.temperature === t ? TEMP_COLOR[t] : "var(--border)"}`,
                     background: contact.temperature === t ? `${TEMP_COLOR[t]}15` : "var(--bg-surface)",
                     color: contact.temperature === t ? TEMP_COLOR[t] : "var(--text-muted)",
@@ -440,7 +440,7 @@ export function ContactDetailPage() {
                       <span className="badge badge-gray">{p.type}</span>
                       <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
                         {new Date(p.createdAt).toLocaleDateString("pt-BR")}
-                        {p.usedAt && <span style={{ color: "var(--green)", marginLeft: 8 }}>✓ usado</span>}
+                        {p.usedAt && <span style={{ color: "var(--green-dim)", marginLeft: 8 }}>✓ usado</span>}
                       </span>
                     </div>
                     <div style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
@@ -532,7 +532,7 @@ function CallCard({ call, analysis, expanded, loadingAnalysis, onToggle }: {
               onClick={onToggle}
               style={{
                 marginLeft: "auto", background: "none", border: "none",
-                color: "var(--green)", cursor: "pointer", fontSize: 12,
+                color: "var(--green-dim)", cursor: "pointer", fontSize: 12,
                 fontFamily: "inherit", padding: 0,
               }}
             >
@@ -568,7 +568,7 @@ function CallCard({ call, analysis, expanded, loadingAnalysis, onToggle }: {
               <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--text)", marginBottom: 3 }}>{s.title}</div>
               <div style={{ fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.6 }}>{s.body}</div>
               {s.recommendedResponse && (
-                <div style={{ fontSize: 11.5, color: "var(--green)", marginTop: 4 }}>→ {s.recommendedResponse}</div>
+                <div style={{ fontSize: 11.5, color: "var(--green-dim)", marginTop: 4 }}>→ {s.recommendedResponse}</div>
               )}
             </div>
           ))}
@@ -594,7 +594,7 @@ function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <div style={{ fontSize: 10, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 1, marginBottom: 2 }}>{label}</div>
-      <div style={{ fontSize: 18, fontWeight: 700, color: "var(--text)" }}>{value}</div>
+      <div style={{ fontSize: 18, fontWeight: 600, color: "var(--text)" }}>{value}</div>
     </div>
   );
 }
@@ -602,7 +602,7 @@ function Metric({ label, value }: { label: string; value: string }) {
 // ─── Qualificador de Garantia do Lead (Fase 4) ──────────────────────────────
 
 const CLASS_META: Record<string, { label: string; color: string }> = {
-  qualified:    { label: "Qualificado",        color: "var(--green)" },
+  qualified:    { label: "Qualificado",        color: "var(--green-dim)" },
   partial:      { label: "Parcialmente qualif.", color: "var(--yellow)" },
   disqualified: { label: "Desqualificado",     color: "var(--red)" },
 };
@@ -647,7 +647,7 @@ function QualificationCard({ contactId }: { contactId: string }) {
     <div className="card">
       <div className="card-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <span>Qualificação do lead</span>
-        <span style={{ fontSize: 9, color: "var(--text-muted)", fontWeight: 700, textTransform: "uppercase" }}>Gestor</span>
+        <span style={{ fontSize: 9, color: "var(--text-muted)", fontWeight: 600, textTransform: "uppercase" }}>Gestor</span>
       </div>
 
       {!qual && (
@@ -659,9 +659,9 @@ function QualificationCard({ contactId }: { contactId: string }) {
       {qual && meta && (
         <div style={{ marginBottom: 12 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-            <span style={{ fontSize: 12.5, fontWeight: 800, color: meta.color }}>{meta.label}</span>
+            <span style={{ fontSize: 12.5, fontWeight: 600, color: meta.color }}>{meta.label}</span>
             <span style={{ fontSize: 11, color: "var(--text-muted)" }}>· {ORIGIN_LABEL[qual.origin] ?? qual.origin}</span>
-            <span style={{ marginLeft: "auto", fontSize: 18, fontWeight: 900, color: qScoreColor(qual.score?.overall ?? 0) }}>
+            <span style={{ marginLeft: "auto", fontSize: 18, fontWeight: 600, color: qScoreColor(qual.score?.overall ?? 0) }}>
               {Math.round(qual.score?.overall ?? 0)}
             </span>
           </div>
@@ -680,7 +680,7 @@ function QualificationCard({ contactId }: { contactId: string }) {
               <div style={{ flex: 1, height: 5, background: "var(--bg-surface)", borderRadius: 3, overflow: "hidden" }}>
                 <div style={{ width: `${Math.max(0, Math.min(100, val ?? 0))}%`, height: "100%", background: qScoreColor(val ?? 0) }} />
               </div>
-              <div style={{ fontSize: 10.5, fontWeight: 700, color: qScoreColor(val ?? 0), width: 22, textAlign: "right" }}>{Math.round(val ?? 0)}</div>
+              <div style={{ fontSize: 10.5, fontWeight: 600, color: qScoreColor(val ?? 0), width: 22, textAlign: "right" }}>{Math.round(val ?? 0)}</div>
             </div>
           ))}
 

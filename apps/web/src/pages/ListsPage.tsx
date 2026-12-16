@@ -104,7 +104,7 @@ export function ListsPage() {
                   {l.contactCount} contato{l.contactCount !== 1 ? "s" : ""}
                 </div>
                 {l.enrichmentSummary && (
-                  <div style={{ marginTop: 10, padding: "8px 10px", background: "var(--bg-surface)", borderRadius: 6, fontSize: 11, color: "var(--green)", borderLeft: "3px solid var(--green)" }}>
+                  <div style={{ marginTop: 10, padding: "8px 10px", background: "var(--bg-surface)", borderRadius: 6, fontSize: 11, color: "var(--green-dim)", borderLeft: "3px solid var(--green)" }}>
                     ✦ Gatilhos gerados pela IA
                   </div>
                 )}

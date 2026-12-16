@@ -79,7 +79,7 @@ export function TrialExpiredPage() {
       padding: "24px 16px",
     }}>
       {/* Logo */}
-      <img src="/logo_oficial.png" alt="Limo" style={{ height: 36, marginBottom: 32 }} />
+      <div className="login-logo" style={{ marginBottom: 32 }}><img src="/limo-mark.png" alt="" className="login-logo-img" /><span className="login-brand-name">Limo</span></div>
 
       {/* Lock card */}
       <div style={{
@@ -101,7 +101,7 @@ export function TrialExpiredPage() {
           <Lock size={28} style={{ color: "#ef4444" }} />
         </div>
 
-        <div style={{ fontSize: 20, fontWeight: 800, color: "var(--text-primary)", marginBottom: 10 }}>
+        <div style={{ fontSize: 20, fontWeight: 600, color: "var(--text-primary)", marginBottom: 10 }}>
           O seu trial finalizou hoje.
         </div>
         <div style={{ fontSize: 14, color: "var(--text-secondary)", lineHeight: 1.7 }}>
@@ -133,14 +133,14 @@ export function TrialExpiredPage() {
             }}
           >
             <div style={{
-              fontSize: 16, fontWeight: 800,
+              fontSize: 16, fontWeight: 600,
               color: plan.highlight ? "#000" : "var(--text-primary)",
             }}>
               {plan.name}
             </div>
             <div style={{ display: "flex", alignItems: "baseline", gap: 2 }}>
               <span style={{
-                fontSize: 26, fontWeight: 900,
+                fontSize: 26, fontWeight: 600,
                 color: plan.highlight ? "#000" : "var(--text-primary)",
               }}>
                 {plan.price}
@@ -175,7 +175,7 @@ export function TrialExpiredPage() {
                 border: "none",
                 borderRadius: 8,
                 cursor: loading !== null ? "not-allowed" : "pointer",
-                fontWeight: 700,
+                fontWeight: 600,
                 fontSize: 13,
                 fontFamily: "inherit",
                 opacity: loading !== null && loading !== plan.id ? 0.6 : 1,

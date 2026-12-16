@@ -101,7 +101,7 @@ export function InvitesPage() {
             <ol style={{ paddingLeft: 18, fontSize: 13, color: "var(--text-secondary)", lineHeight: 2 }}>
               <li>Gere um código de convite ao lado</li>
               <li>Copie e envie para o seu BDR</li>
-              <li>Ele usa na tela de cadastro da extensão ou em <code style={{ color: "var(--green)", fontSize: 12 }}>/auth/register</code></li>
+              <li>Ele usa na tela de cadastro da extensão ou em <code style={{ color: "var(--green-dim)", fontSize: 12 }}>/auth/register</code></li>
               <li>Entra automaticamente no seu time</li>
             </ol>
             <div className="sep" />
