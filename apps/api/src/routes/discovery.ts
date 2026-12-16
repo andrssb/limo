@@ -4,7 +4,10 @@ import { requireAuth } from "../middleware/auth.js";
 import { getDb } from "@limo/db";
 import { lists, listCompanies } from "@limo/db";
 import { eq, and } from "drizzle-orm";
-import { discoverCompanies } from "../services/discovery/company_discovery_engine.js";
+import { discoverCompanies, searchCompaniesByName } from "../services/discovery/company_discovery_engine.js";
+import { inspectSite, normalizeDomain } from "../services/discovery/site_inspector.js";
+import { findOfficialSite, isOfficialDomain } from "../services/discovery/site_finder.js";
+import { SECTOR_SLUGS } from "../services/discovery/sector_cnae_mapper.js";
 import { getCompanyProfile, getCompanyPeople } from "../services/discovery/company_profile.js";
 
 const searchSchema = z.object({
@@ -12,6 +15,7 @@ const searchSchema = z.object({
   state:         z.string().max(2).optional(),
   employeeRange: z.enum(["1-10", "11-50", "51-100", "101-200", "201-500", "501-1000", "1000+"]).optional(),
   limit:         z.coerce.number().min(1).max(25000).default(1000),
+  onlyWithSite:  z.boolean().optional(),
 });
 
 export async function discoveryRoutes(fastify: FastifyInstance): Promise<void> {
@@ -26,12 +30,76 @@ export async function discoveryRoutes(fastify: FastifyInstance): Promise<void> {
       state:         body.state,
       employeeRange: body.employeeRange,
       limit:         body.limit,
+      onlyWithSite:  body.onlyWithSite,
     });
 
     return {
       companies,
       total: companies.length,
     };
+  });
+
+  // GET /discovery/sectors — setores que o Descobrir entende (sugestões do campo)
+  fastify.get("/discovery/sectors", async () => ({ sectors: SECTOR_SLUGS }));
+
+  // GET /discovery/search-name?q=&state= — busca pelo nome da empresa ou CNPJ
+  fastify.get("/discovery/search-name", async (request, reply) => {
+    const q = z.object({
+      q:     z.string().trim().min(2).max(120),
+      state: z.string().length(2).optional(),
+      limit: z.coerce.number().min(1).max(200).default(50),
+    }).parse(request.query);
+    try {
+      const companies = await searchCompaniesByName({ q: q.q, state: q.state, limit: q.limit });
+      return { companies, total: companies.length };
+    } catch (e) {
+      return reply.code(422).send({ message: (e as Error).message });
+    }
+  });
+
+  // GET /discovery/company/:key/tech?domain= — tecnologias do site da empresa.
+  // O domínio vem da ficha (achado na etapa de pessoas); sem ele, tenta achar.
+  fastify.get("/discovery/company/:key/tech", async (request, reply) => {
+    const { key } = request.params as { key: string };
+    const { domain: qDomain } = request.query as { domain?: string };
+    const company = await getCompanyProfile(key);
+    if (!company) return reply.code(404).send({ message: "Empresa não encontrada na base" });
+    let domain = normalizeDomain(qDomain ?? "") ?? normalizeDomain(company.domain ?? "");
+    if (!domain) {
+      const site = await findOfficialSite(company.legal_name, { city: company.city, state: company.state, cnpj: company.cnpj }).catch(() => null);
+      if (site && isOfficialDomain(site.domain)) domain = site.domain;
+    }
+    if (!domain) return { domain: null, reachable: false, technologies: [] };
+    const insp = await inspectSite(domain);
+    return { domain, reachable: insp?.reachable ?? false, technologies: insp?.technologies ?? [], checkedAt: insp?.checkedAt ?? null };
+  });
+
+  // GET /discovery/site?domain= — usado pela extensão: lê o site aberto na aba,
+  // devolve as tecnologias e tenta achar a empresa na base (pelo CNPJ do rodapé,
+  // senão pelo nome do site).
+  fastify.get("/discovery/site", async (request, reply) => {
+    const { domain: raw } = request.query as { domain?: string };
+    const domain = normalizeDomain(raw ?? "");
+    if (!domain || !isOfficialDomain(domain)) return reply.code(422).send({ message: "Site inválido para consulta" });
+    const insp = await inspectSite(domain);
+    if (!insp) return reply.code(422).send({ message: "Site inválido para consulta" });
+
+    let company = null as Awaited<ReturnType<typeof getCompanyProfile>>;
+    for (const cnpj of insp.cnpjs.slice(0, 3)) {
+      company = await getCompanyProfile(cnpj);
+      if (company) break;
+    }
+    let candidates: Awaited<ReturnType<typeof searchCompaniesByName>> = [];
+    if (!company) {
+      const label = (insp.siteName || insp.title || "").split(/\s[|–-]\s|:\s/)[0]!.trim();
+      const root = domain.split(".")[0]!;
+      for (const q of [label, root]) {
+        if (!q || q.length < 3) continue;
+        candidates = await searchCompaniesByName({ q, limit: 5 }).catch(() => []);
+        if (candidates.length) break;
+      }
+    }
+    return { site: insp, company, candidates };
   });
 
   // GET /discovery/company/:key — ficha da empresa (id da base ou CNPJ): dados da

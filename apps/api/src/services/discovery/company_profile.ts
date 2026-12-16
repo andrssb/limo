@@ -12,7 +12,8 @@ import { sql } from "drizzle-orm";
 import { buildFromLocalRow, type DiscoveredCompany } from "./company_discovery_engine.js";
 import { findOfficialSite, isOfficialDomain } from "./site_finder.js";
 import { findSocios } from "../enrichment/engine/socios_finder.js";
-import { findLeadersViaSerp, findCompanyLinkedin, serperConfigured } from "../enrichment/engine/serper.js";
+import { findLeadersViaSerp, findCompanyLinkedinPage, serperConfigured } from "../enrichment/engine/serper.js";
+import { scanSite } from "../crawler/company_site.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -86,13 +87,14 @@ export async function getCompanyProfile(key: string): Promise<CompanyProfile | n
 
 // ─── Pessoas ────────────────────────────────────────────────────────────────
 
-// Três buscas de 10 resultados (o plano grátis do Serper recusa mais que 10):
-// uma por nível de cargo, uma por área e uma geral. Juntas cobrem quem lidera
-// e quem opera as áreas que costumam decidir compra (logística, compras, etc.).
+// Buscas de 10 resultados (o plano grátis do Serper recusa mais que 10), todas
+// com o nome curto da marca (o nome da página da empresa no LinkedIn quando
+// existe): perfis citam "Transcourier", quase nunca a razão social inteira.
+// Uma geral, uma por liderança e uma por cargos de operação/áreas de compra.
 const ROLE_QUERIES: { roles: string[]; num: number }[] = [
-  { roles: ["diretor", "gerente", "coordenador", "supervisor", "head", "líder"], num: 10 },
-  { roles: ["logística", "compras", "suprimentos", "comercial", "operações", "financeiro"], num: 10 },
-  { roles: [], num: 10 },   // geral: quem mais aparece trabalhando lá
+  { roles: [], num: 10 },
+  { roles: ["diretor", "gerente", "head", "ceo", "sócio", "fundador"], num: 10 },
+  { roles: ["coordenador", "supervisor", "analista", "comercial", "compras", "logística"], num: 10 },
 ];
 
 const AREAS: [string, RegExp][] = [
@@ -182,22 +184,37 @@ export async function getCompanyPeople(c: CompanyProfile): Promise<CompanyPeople
     return { domain, website, linkedinCompany: null, people: [], searched: false };
   }
 
-  const name = searchName(c);       // curto, para a busca geral
-  const fullName = fullSearchName(c); // completo, para as buscas por cargo
+  const short = searchName(c);        // "Antolini", nome fantasia sem sufixo
+  const fullName = fullSearchName(c); // razão social sem o sufixo societário
+  const tokens = companyTokens(c);
 
-  const [site, linkedinCompany, ...batches] = await Promise.all([
+  // 1) Site e página da empresa no LinkedIn em paralelo. O nome da página do
+  //    LinkedIn é o nome que os funcionários usam no perfil.
+  const [site, page] = await Promise.all([
     domain ? Promise.resolve(null) : findOfficialSite(c.legal_name, { city: c.city, state: c.state, cnpj: c.cnpj }).catch(() => null),
-    findCompanyLinkedin(c.legal_name, c.trade_name ?? undefined).catch(() => null),
-    ...ROLE_QUERIES.map((q) => findLeadersViaSerp(q.roles.length ? fullName : name, q.roles, undefined, q.num).catch(() => [])),
+    findCompanyLinkedinPage(c.legal_name, c.trade_name ?? undefined).catch(() => null),
   ]);
-
   // O cache do buscador de site pode guardar um diretório (ex.: Jusbrasil) de
   // antes do filtro: confere de novo aqui.
   if (site && isOfficialDomain(site.domain)) { domain = site.domain; website = site.website; }
 
+  const pageName = page?.name && tokens.some((t) => page.name!.toLowerCase().includes(t)) ? stripSuffix(page.name) : null;
+  const brand = pageName || short;
+
+  // 2) Buscas de pessoas pela marca, mais uma pela razão social quando ela é
+  //    curta e diferente (empresas sem nome fantasia), mais o site (grátis).
+  const names = [brand];
+  if (fullName.toLowerCase() !== brand.toLowerCase() && fullName.split(/\s+/).length <= 4) names.push(fullName);
+  const sitePromise = domain ? scanSite(domain).catch(() => null) : Promise.resolve(null);
+  const batches = await Promise.all([
+    ...ROLE_QUERIES.map((q) => findLeadersViaSerp(brand, q.roles, undefined, q.num).catch(() => [])),
+    ...names.slice(1).map((n) => findLeadersViaSerp(n, [], undefined, 10).catch(() => [])),
+  ]);
+  const siteScan = await sitePromise;
+  const linkedinCompany = page?.url ?? null;
+
   const seen = new Set<string>();
   const people: CompanyPerson[] = [];
-  const tokens = companyTokens(c);
   for (const p of batches.flat()) {
     // Perfil de outro país (no.linkedin.com, ca.linkedin.com...): a empresa é
     // global e a pessoa não é da operação brasileira.
@@ -224,6 +241,24 @@ export async function getCompanyPeople(c: CompanyProfile): Promise<CompanyPeople
       area:        jobTitle ? classify(jobTitle, AREAS, "Outros") : "Outros",
       seniority:   jobTitle ? classify(jobTitle, SENIORITIES, "Equipe") : "Equipe",
       linkedinUrl: p.linkedinUrl ?? null,
+    });
+  }
+
+  // Pessoas que aparecem no próprio site (equipe, diretoria, contato).
+  for (const sp of siteScan?.people ?? []) {
+    const full = titleCase(`${sp.firstName} ${sp.lastName}`.trim());
+    const k = full.toLowerCase();
+    if (!full || seen.has(k) || full.split(" ").length < 2) continue;
+    seen.add(k);
+    const jobTitle = (sp.jobTitle || "").trim();
+    people.push({
+      name:        full,
+      firstName:   full.split(" ")[0]!,
+      lastName:    full.split(" ").slice(1).join(" "),
+      jobTitle:    jobTitle || "Cargo não informado",
+      area:        jobTitle ? classify(jobTitle, AREAS, "Outros") : "Outros",
+      seniority:   jobTitle ? classify(jobTitle, SENIORITIES, "Equipe") : "Equipe",
+      linkedinUrl: null,
     });
   }
 

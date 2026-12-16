@@ -62,6 +62,11 @@ export function DiscoveryPage() {
   const [searched, setSearched]   = useState(false);
   const [total, setTotal]         = useState(0);
   const [displayCount, setDisplayCount] = useState(50);
+  const [nameQuery, setNameQuery] = useState("");
+  const [onlyWithSite, setOnlyWithSite] = useState(false);
+  const [sectors, setSectors] = useState<string[]>([]);
+  const [searchError, setSearchError] = useState("");
+  const [mode, setMode] = useState<"sector" | "name">("sector");
 
   // Save-to-list state
   const [lists, setLists] = useState<any[]>([]);
@@ -77,7 +82,10 @@ export function DiscoveryPage() {
     } catch { /* ignore */ }
   }
 
-  useEffect(() => { loadLists(); }, []);
+  useEffect(() => {
+    loadLists();
+    cachedGet<{ sectors: string[] }>("/discovery/sectors").then((r) => setSectors(r.sectors)).catch(() => {});
+  }, []);
 
   async function saveToList() {
     setSaving(true);
@@ -109,10 +117,12 @@ export function DiscoveryPage() {
   async function search(e?: React.FormEvent) {
     e?.preventDefault();
     if (!sector.trim()) return;
+    setMode("sector");
     setLoading(true);
     setSearched(true);
     setDisplayCount(50);
     setSaveMsg("");
+    setSearchError("");
     try {
       const res = await apiFetch<{ companies: Company[]; total: number }>("/discovery/search", {
         method: "POST",
@@ -120,11 +130,39 @@ export function DiscoveryPage() {
           sector,
           state:         state         || undefined,
           employeeRange: employeeRange || undefined,
-          limit: 25000,
+          onlyWithSite:  onlyWithSite  || undefined,
+          limit: 2000,
         }),
       });
       setResults(res.companies);
       setTotal(res.total);
+    } catch (err: any) {
+      setResults([]); setTotal(0);
+      setSearchError(err?.message ?? "Erro na busca");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function searchByName(e?: React.FormEvent) {
+    e?.preventDefault();
+    const q = nameQuery.trim();
+    if (q.length < 2) return;
+    setMode("name");
+    setLoading(true);
+    setSearched(true);
+    setDisplayCount(50);
+    setSaveMsg("");
+    setSearchError("");
+    try {
+      const params = new URLSearchParams({ q, limit: "100" });
+      if (state) params.set("state", state);
+      const res = await apiFetch<{ companies: Company[]; total: number }>(`/discovery/search-name?${params}`);
+      setResults(res.companies);
+      setTotal(res.total);
+    } catch (err: any) {
+      setResults([]); setTotal(0);
+      setSearchError(err?.message ?? "Erro na busca");
     } finally {
       setLoading(false);
     }
@@ -137,22 +175,47 @@ export function DiscoveryPage() {
       <div className="topbar">
         <div>
           <div className="page-title">Descobrir Empresas</div>
-          <div className="page-subtitle">Busque empresas por setor, estado e porte</div>
+          <div className="page-subtitle">Ache uma empresa pelo nome ou monte uma lista por setor, estado e porte</div>
         </div>
       </div>
 
       <div className="content" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div className="card">
+          <form onSubmit={searchByName} style={{ display: "flex", gap: 10, alignItems: "end" }}>
+            <div style={{ flex: 1 }}>
+              <div className="form-label">Nome da empresa ou CNPJ</div>
+              <input
+                className="form-input"
+                placeholder="Ex: Transcourier, Magazine Luiza, 47.960.950/0001-21"
+                value={nameQuery}
+                onChange={(e) => setNameQuery(e.target.value)}
+              />
+            </div>
+            <button className="btn btn-primary" type="submit" disabled={loading || nameQuery.trim().length < 2}>
+              {loading && mode === "name" ? <><Loader2 size={14} className="spin" /> Buscando...</> : <><Search size={14} /> Buscar pelo nome</>}
+            </button>
+          </form>
+          <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginTop: 6 }}>
+            Busca nome fantasia e razão social de todas as empresas ativas da Receita. O filtro de estado abaixo também vale aqui.
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="card-title" style={{ marginBottom: 10 }}>Montar lista por setor</div>
           <form onSubmit={search} style={{ display: "grid", gridTemplateColumns: "2fr 1fr 1fr", gap: 10, alignItems: "end" }}>
             <div>
               <div className="form-label">Setor *</div>
               <input
                 className="form-input"
-                placeholder="Ex: tecnologia, saúde, logística, construção..."
+                placeholder="Ex: logística, tecnologia, saúde, transportadora, software..."
                 value={sector}
                 onChange={(e) => setSector(e.target.value)}
+                list="discovery-sectors"
                 required
               />
+              <datalist id="discovery-sectors">
+                {sectors.map((s) => <option key={s} value={s} />)}
+              </datalist>
             </div>
             <div>
               <div className="form-label">Estado</div>
@@ -167,13 +230,17 @@ export function DiscoveryPage() {
                 {EMPLOYEE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
             </div>
+            <label style={{ gridColumn: "span 3", display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: "var(--text-secondary, var(--text-muted))", cursor: "pointer" }}>
+              <input type="checkbox" checked={onlyWithSite} onChange={(e) => setOnlyWithSite(e.target.checked)} />
+              Só empresas com site encontrado (mais lento e traz menos empresas; confere as primeiras 200)
+            </label>
             <button
               className="btn btn-primary"
               type="submit"
               disabled={loading || !sector.trim()}
               style={{ gridColumn: "span 3" }}
             >
-              {loading
+              {loading && mode === "sector"
                 ? <><Loader2 size={14} className="spin" /> Buscando...</>
                 : <><Search size={14} /> Buscar empresas</>}
             </button>
@@ -183,7 +250,11 @@ export function DiscoveryPage() {
         {searched && !loading && (
           <div className="card">
             {results.length === 0 ? (
-              <div className="empty">Nenhuma empresa encontrada. Tente outros filtros.</div>
+              <div className="empty">
+                {searchError || (mode === "name"
+                  ? "Nenhuma empresa ativa com esse nome. Tente o nome fantasia, só uma parte do nome ou o CNPJ."
+                  : "Nenhuma empresa encontrada. Tente outro setor ou tire o filtro de estado/porte.")}
+              </div>
             ) : (
               <>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>

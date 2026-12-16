@@ -215,29 +215,116 @@ export async function discoverCompanies(params: {
   employeeRange?: string;
   limit?:        number;
   siteBudget?:   number;
+  onlyWithSite?: boolean;
 }): Promise<DiscoveredCompany[]> {
-  // Sem o teto antigo de 1.000. Com o filtro "só com site" o resultado já vem
-  // enxuto/qualificado, então liberamos até um guardrail alto (evita runaway de
-  // memória/payload numa base de ~14,5M). Default sobe pra 1.000.
-  const limit    = Math.min(params.limit ?? 1000, 25000);
+  const limit    = Math.min(params.limit ?? 1000, 5000);
   const cnaes    = await getCnaesForSector(params.sector);
-  const topCnaes = selectTopCnaes(cnaes, 4, 4);
+  const topCnaes = selectTopCnaes(cnaes, 6, 6);
   if (topCnaes.length === 0) return [];
 
-  // Orçamento de resolução de site = quantas empresas TENTAR por execução (teto de
-  // custo/latência). Só as que TÊM site voltam, então não adianta puxar mais que o
-  // orçamento da RF (buffer 2x cobre a atrito do filtro fino de porte).
-  const budget    = params.siteBudget ?? config.DISCOVERY_SITE_BUDGET;
-  const fetchN    = Math.min(limit, Math.max(budget * 2, budget));
-
   const companySizes = params.employeeRange ? employeeRangeToSizes(params.employeeRange) : [];
-  const local = await searchLocalBase({ cnaes: topCnaes, state: params.state, companySizes, limit: fetchN });
-  const ranged = filterByEmployeeRange(local, params.employeeRange);
 
-  // Fonte extra: resolve o site PELO NOME e mantém só quem tem (qualifica a lista;
-  // a RF sozinha rende só fixo).
+  // Padrão: devolve a base da Receita inteira do filtro (maiores primeiro). O site
+  // é achado depois, na ficha de cada empresa. Antes o Descobrir só mostrava quem
+  // tinha site achado pelo Google, testando no máximo 200 por busca, com o Serper
+  // grátis limitado a 5 buscas/s: sobravam poucas empresas e cada busca gastava
+  // até 200 créditos.
+  if (!params.onlyWithSite) {
+    const local = await searchLocalBase({ cnaes: topCnaes, state: params.state, companySizes, limit });
+    return filterByEmployeeRange(local, params.employeeRange).slice(0, limit);
+  }
+
+  // Opcional "só com site": testa até `budget` empresas (custa 1 crédito cada).
+  const budget = Math.min(params.siteBudget ?? config.DISCOVERY_SITE_BUDGET, limit);
+  const local  = await searchLocalBase({ cnaes: topCnaes, state: params.state, companySizes, limit: Math.max(budget * 2, budget) });
+  const ranged = filterByEmployeeRange(local, params.employeeRange);
   const qualified = await qualifyBySite(ranged, budget);
   return qualified.slice(0, limit);
+}
+
+// ─── Busca pelo nome (ou CNPJ) ───────────────────────────────────────────────
+// Usa o índice trigram disc_companies_nome_trgm_idx sobre
+// translate(lower(nome fantasia || razão social)) das empresas ATIVAS, então
+// acha "magazine luiza" dentro de "MAGAZINE LUIZA S/A" e ignora acento.
+
+const ACCENT_FROM = "áàâãäéèêëíìîïóòôõöúùûüç";
+const ACCENT_TO   = "aaaaaeeeeiiiiooooouuuuc";
+const NAME_EXPR = sql.raw(`translate(lower(coalesce(trade_name,'') || ' ' || legal_name), '${ACCENT_FROM}', '${ACCENT_TO}')`);
+const NAME_STOPWORDS = new Set(["ltda", "eireli", "s/a", "sa", "me", "epp", "de", "da", "do", "das", "dos", "e", "the", "cia"]);
+
+function normalizeQuery(q: string): string {
+  return q.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+}
+
+export async function searchCompaniesByName(params: {
+  q:      string;
+  state?: string;
+  limit?: number;
+}): Promise<DiscoveredCompany[]> {
+  const db    = getDb();
+  const limit = Math.min(params.limit ?? 50, 200);
+  const raw   = (params.q || "").trim();
+  const digits = raw.replace(/\D/g, "");
+
+  // CNPJ (14 dígitos) ou raiz do CNPJ (8 dígitos): vai direto pelo índice do CNPJ.
+  if (digits.length === 14 || (digits.length === 8 && /^[\d.\s/-]+$/.test(raw))) {
+    const fmt = digits.length === 14
+      ? `${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-${digits.slice(12)}`
+      : null;
+    const where = digits.length === 14
+      ? sql`cs.cnpj IN (${fmt}, ${digits})`
+      : sql`cs.cnpj LIKE ${`${digits.slice(0, 2)}.${digits.slice(2, 5)}.${digits.slice(5, 8)}/%`}`;
+    const rows: any[] = await db.execute(sql`
+      SELECT cs.id, cs.cnpj, cs.legal_name, cs.trade_name, cs.state, cs.city,
+             cs.company_size, cs.capital_social, cs.main_cnae, cs.sector, cs.opening_date,
+             cs.public_phone, cs.public_email, cs.top_domain, cs.top_website_url, cs.secondary_cnaes
+      FROM companies_search cs WHERE ${where} LIMIT ${limit}
+    `);
+    return rows.map(buildFromLocalRow);
+  }
+
+  const norm  = normalizeQuery(raw);
+  const words = norm.split(/[^a-z0-9&]+/).filter((w) => w.length >= 2 && !NAME_STOPWORDS.has(w)).slice(0, 5);
+  // Trigram precisa de 3+ letras no total para usar o índice.
+  if (words.length === 0 || words.join("").length < 3) return [];
+
+  const likes = sql.join(words.map((w) => sql`${NAME_EXPR} LIKE ${`%${w}%`}`), sql` AND `);
+  const phrase = words.join(" ");
+
+  try {
+    return await db.transaction(async (tx) => {
+      // Palavra muito comum ("comercio") casa com milhões: corta em 15 s.
+      await tx.execute(sql`SET LOCAL statement_timeout = '15s'`);
+      const rows: any[] = await tx.execute(sql`
+        WITH hit AS (
+          SELECT id,
+                 CASE
+                   WHEN translate(lower(coalesce(trade_name, '')), ${ACCENT_FROM}, ${ACCENT_TO}) = ${phrase} THEN 0
+                   WHEN translate(lower(coalesce(trade_name, '')), ${ACCENT_FROM}, ${ACCENT_TO}) LIKE ${`${phrase}%`} THEN 1
+                   WHEN translate(lower(legal_name), ${ACCENT_FROM}, ${ACCENT_TO}) LIKE ${`${phrase}%`} THEN 2
+                   WHEN ${NAME_EXPR} LIKE ${`%${phrase}%`} THEN 3
+                   ELSE 4
+                 END AS match_rank,
+                 ${SIZE_RANK} AS size_rank,
+                 capital_social
+          FROM disc_companies
+          WHERE registration_status = 'ATIVA' AND ${likes}
+            ${params.state ? sql`AND state = ${params.state}` : sql``}
+          ORDER BY match_rank, size_rank, capital_social DESC NULLS LAST
+          LIMIT ${limit}
+        )
+        SELECT cs.id, cs.cnpj, cs.legal_name, cs.trade_name, cs.state, cs.city,
+               cs.company_size, cs.capital_social, cs.main_cnae, cs.sector, cs.opening_date,
+               cs.public_phone, cs.public_email, cs.top_domain, cs.top_website_url, cs.secondary_cnaes
+        FROM hit JOIN companies_search cs ON cs.id = hit.id
+        ORDER BY hit.match_rank, hit.size_rank, hit.capital_social DESC NULLS LAST
+      `);
+      return rows.map(buildFromLocalRow);
+    });
+  } catch (e) {
+    console.error("[discovery] searchCompaniesByName failed:", (e as Error).message);
+    throw new Error("A busca por esse nome demorou demais. Use um nome mais específico (ex.: o nome fantasia completo) ou escolha um estado.");
+  }
 }
 
 // Roda a resolução de site em N empresas (as primeiras, já ordenadas por porte),
@@ -246,10 +333,9 @@ export async function discoverCompanies(params: {
 async function qualifyBySite(
   companies: DiscoveredCompany[],
   budget: number,
-  // Cada empresa é 1 busca no Serper (~1-2s) + DNS. Com 12 em paralelo, 200
-  // empresas levavam ~20s. Com 32 o Serper devolve 429 em ~20% das chamadas;
-  // 20 fica abaixo do limite (e o site_finder ainda tenta de novo no 429).
-  concurrency = 20,
+  // Cada empresa é 1 busca no Serper. O plano grátis aceita 5 buscas/s: acima
+  // disso volta 429 e a empresa caía fora do resultado.
+  concurrency = 4,
 ): Promise<DiscoveredCompany[]> {
   const toTry = companies.slice(0, Math.max(0, budget));
   const resolved = await mapLimit(toTry, concurrency, async (c): Promise<DiscoveredCompany | null> => {

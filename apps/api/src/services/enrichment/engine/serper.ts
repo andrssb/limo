@@ -163,18 +163,18 @@ const COMPANY_PAGE_TTL = 30 * 24 * 3600; // 30 dias
 // Lê o índice do Google via Serper e confirma pela razão social (token distintivo)
 // pra não casar com a página de outra empresa homônima. Retorna a URL canônica
 // (sem querystring) ou null. 1 crédito Serper, cacheado 30d.
-export async function findCompanyLinkedin(
+export async function findCompanyLinkedinPage(
   companyName: string,
   tradeName?: string,
-): Promise<string | null> {
+): Promise<{ url: string; name: string | null } | null> {
   if (!config.SERPER_API_KEY || !companyName) return null;
 
   const nameForQuery = (tradeName && tradeName.trim()) || companyName;
   const q = `"${nameForQuery}" site:linkedin.com/company`;
 
-  const cacheKey = `serp:company:${createHash("sha1").update(q).digest("hex").slice(0, 32)}`;
-  const cached = await cacheGetJson<{ url: string | null }>(cacheKey);
-  if (cached) return cached.url;
+  const cacheKey = `serp:companypg:${createHash("sha1").update(q).digest("hex").slice(0, 32)}`;
+  const cached = await cacheGetJson<{ page: { url: string; name: string | null } | null }>(cacheKey);
+  if (cached) return cached.page;
 
   const organic = await serper(q, 10);
   if (organic === null) return null; // erro de API → não cacheia (permite retry)
@@ -184,7 +184,7 @@ export async function findCompanyLinkedin(
     ...new Set([...distinctiveTokens(companyName), ...distinctiveTokens(tradeName ?? "")]),
   ];
 
-  let found: string | null = null;
+  let found: { url: string; name: string | null } | null = null;
   for (const r of organic) {
     const link = String(r?.link ?? "");
     const m = link.match(/https?:\/\/[a-z]{0,3}\.?linkedin\.com\/company\/[^/?#]+/i);
@@ -195,10 +195,16 @@ export async function findCompanyLinkedin(
       ? distinctive.some((t) => hay.includes(t))
       : hay.includes(nameForQuery.toLowerCase().split(/\s+/)[0] ?? "");
     if (!compMatch) continue;
-    found = m[0].replace(/\/$/, "");
+    // Título: "Transcourier: Visão geral | LinkedIn" -> "Transcourier"
+    const pageName = String(r?.title ?? "").replace(/\s*[|–-]\s*LinkedIn.*$/i, "").replace(/\s*:\s*.*$/, "").trim();
+    found = { url: m[0].replace(/\/$/, ""), name: pageName && pageName.length <= 80 ? pageName : null };
     break;
   }
 
-  await cacheSetJson(cacheKey, { url: found }, COMPANY_PAGE_TTL);
+  await cacheSetJson(cacheKey, { page: found }, COMPANY_PAGE_TTL);
   return found;
+}
+
+export async function findCompanyLinkedin(companyName: string, tradeName?: string): Promise<string | null> {
+  return (await findCompanyLinkedinPage(companyName, tradeName))?.url ?? null;
 }

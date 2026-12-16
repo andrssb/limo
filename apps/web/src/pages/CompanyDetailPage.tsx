@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   ArrowLeft, Building2, Globe, Link2, Loader2, MapPin, Phone, Mail,
-  Users, Landmark, CalendarDays, Briefcase, UserPlus, Check, ExternalLink,
+  Users, Landmark, CalendarDays, Briefcase, UserPlus, Check, ExternalLink, Cpu,
 } from "lucide-react";
 import { apiFetch, cachedGet } from "../lib/api";
 
@@ -47,6 +47,12 @@ interface PeopleResult {
   linkedinCompany: string | null;
   people: Person[];
   searched: boolean;
+}
+
+interface TechResult {
+  domain: string | null;
+  reachable: boolean;
+  technologies: { name: string; category: string }[];
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -128,10 +134,12 @@ export function CompanyDetailPage() {
   const [peopleError, setPeopleError] = useState<string | null>(null);
   const [area, setArea] = useState<string>("Todas");
   const [saved, setSaved] = useState<Record<string, "saving" | "saved" | "exists" | "error">>({});
+  const [tech, setTech] = useState<TechResult | null>(null);
+  const [techLoading, setTechLoading] = useState(false);
 
   useEffect(() => {
     if (!key) return;
-    setCompany(null); setError(null); setPeople(null); setArea("Todas");
+    setCompany(null); setError(null); setPeople(null); setArea("Todas"); setTech(null);
     cachedGet<{ company: Company }>(`/discovery/company/${encodeURIComponent(key)}`, 5 * 60_000)
       .then((r) => setCompany(r.company))
       .catch((e) => setError(e.message ?? "Erro ao carregar a empresa"));
@@ -142,6 +150,23 @@ export function CompanyDetailPage() {
       .catch((e) => setPeopleError(e.message ?? "Erro ao buscar pessoas"))
       .finally(() => setPeopleLoading(false));
   }, [key]);
+
+  // Tecnologias: depois que a etapa de pessoas acha o site (ou desiste).
+  useEffect(() => {
+    if (!key || peopleLoading || (!people && !peopleError)) return;
+    const d = people?.domain ? `?domain=${encodeURIComponent(people.domain)}` : "";
+    setTechLoading(true);
+    cachedGet<TechResult>(`/discovery/company/${encodeURIComponent(key)}/tech${d}`, 5 * 60_000)
+      .then(setTech)
+      .catch(() => setTech({ domain: null, reachable: false, technologies: [] }))
+      .finally(() => setTechLoading(false));
+  }, [key, peopleLoading, people?.domain, peopleError]);
+
+  const techGroups = useMemo(() => {
+    const g = new Map<string, string[]>();
+    for (const t of tech?.technologies ?? []) g.set(t.category, [...(g.get(t.category) ?? []), t.name]);
+    return [...g.entries()];
+  }, [tech]);
 
   const areas = useMemo(() => {
     const counts = new Map<string, number>();
@@ -244,6 +269,37 @@ export function CompanyDetailPage() {
             {company.revenue_range && <Field icon={<Briefcase size={14} />} label="Faturamento estimado">{company.revenue_range}</Field>}
             {company.opening_date && <Field icon={<CalendarDays size={14} />} label="Abertura">{fmtDate(company.opening_date)}</Field>}
             {company.main_cnae && <Field icon={<Briefcase size={14} />} label="CNAE principal"><span style={{ fontFamily: "var(--mono, monospace)" }}>{company.main_cnae}</span></Field>}
+          </div>
+
+          <div className="card">
+            <div className="card-title" style={{ display: "flex", alignItems: "center", gap: 6 }}><Cpu size={14} /> Tecnologias</div>
+            {(techLoading || (peopleLoading && !tech)) && (
+              <div style={{ fontSize: 12, color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 6 }}>
+                <Loader2 size={13} className="spin" /> Lendo o site da empresa…
+              </div>
+            )}
+            {!techLoading && tech && !tech.domain && (
+              <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Não achamos o site da empresa para ler as tecnologias.</div>
+            )}
+            {!techLoading && tech && tech.domain && !tech.reachable && (
+              <div style={{ fontSize: 12, color: "var(--text-muted)" }}>O site {tech.domain} não respondeu ou bloqueia leitura automática.</div>
+            )}
+            {!techLoading && tech && tech.reachable && tech.technologies.length === 0 && (
+              <div style={{ fontSize: 12, color: "var(--text-muted)" }}>Nenhuma tecnologia conhecida encontrada em {tech.domain}.</div>
+            )}
+            {!techLoading && techGroups.map(([cat, names]) => (
+              <div key={cat} style={{ padding: "7px 0", borderBottom: "1px solid var(--border)" }}>
+                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{cat}</div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
+                  {names.map((n) => (
+                    <span key={n} style={{ fontSize: 12, padding: "2px 8px", borderRadius: 999, border: "1px solid var(--border)", background: "var(--bg-surface)", color: "var(--text)" }}>{n}</span>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {!techLoading && tech && tech.technologies.length > 0 && (
+              <div style={{ fontSize: 10.5, color: "var(--text-muted)", marginTop: 8 }}>Lido no código do site {tech.domain}.</div>
+            )}
           </div>
 
           <div className="card">
