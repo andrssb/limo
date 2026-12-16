@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Limo",
-  "version": "0.3.5",
-  "description": "Sales Engagement para BDRs — o braço direito de pré-vendas.",
+  "version": "0.4.0",
+  "description": "Veja a empresa de qualquer site ou perfil do LinkedIn: dados da Receita, pessoas com cargo e tecnologias. Salve nas suas listas.",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -31,15 +31,22 @@
     "type": "module"
   },
   "externally_connectable": {
-    "matches": ["https://app.limoapp.com.br/*"]
+    "matches": [
+      "https://app.limoapp.com.br/*"
+    ]
   },
   "side_panel": {
     "default_path": "sidepanel/index.html"
   },
   "content_scripts": [
     {
-      "matches": ["https://www.linkedin.com/*", "https://linkedin.com/*"],
-      "js": ["content/linkedin.js"],
+      "matches": [
+        "https://www.linkedin.com/*",
+        "https://linkedin.com/*"
+      ],
+      "js": [
+        "content/linkedin.js"
+      ],
       "run_at": "document_idle"
     },
     {
@@ -48,7 +55,9 @@
         "https://teams.microsoft.com/*",
         "https://teams.live.com/*"
       ],
-      "js": ["content/coaching-widget.js"],
+      "js": [
+        "content/coaching-widget.js"
+      ],
       "run_at": "document_idle"
     }
   ],
@@ -58,8 +67,16 @@
   },
   "web_accessible_resources": [
     {
-      "resources": ["icons/icon16.png", "icons/icon32.png", "icons/icon48.png", "icons/icon128.png", "logo_oficial.png"],
-      "matches": ["<all_urls>"]
+      "resources": [
+        "icons/icon16.png",
+        "icons/icon32.png",
+        "icons/icon48.png",
+        "icons/icon128.png",
+        "logo_oficial.png"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
     }
   ],
   "content_security_policy": {

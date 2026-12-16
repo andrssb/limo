@@ -1,195 +1,163 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useStore } from "../store.js";
-import { LoginView }    from "./views/LoginView.js";
-import { HomeView }     from "./views/HomeView.js";
-import { ContactView }  from "./views/ContactView.js";
-import { ContentView }  from "./views/ContentView.js";
-import { CoachingView } from "./views/CoachingView.js";
-import { LinkedInView } from "./views/LinkedInView.js";
-import { FlashSummary } from "./components/FlashSummary.js";
+import { Compass, Search, LogOut, ExternalLink } from "lucide-react";
+import { useStore, type PageContext } from "../store.js";
+import { openInLimo } from "../lib/api.js";
+import { LoginView } from "./views/LoginView.js";
+import { PageView } from "./views/PageView.js";
+import { SearchView } from "./views/SearchView.js";
 import { track } from "../lib/telemetry.js";
 
 function vanityOf(url?: string | null): string | undefined {
   return url?.match(/linkedin\.com\/in\/([^/?#]+)/)?.[1];
 }
 
-export function App() {
-  const { accessToken, user, view, flashSummary, setAuth } = useStore();
-  const [loading, setLoading] = useState(true);
+// Sites que não são de uma empresa a prospectar: o painel nem tenta ler.
+const SKIP_HOST = /(^|\.)(google\.[a-z.]+|gmail\.com|youtube\.com|facebook\.com|instagram\.com|whatsapp\.com|x\.com|twitter\.com|tiktok\.com|bing\.com|duckduckgo\.com|chatgpt\.com|openai\.com|claude\.ai|github\.com|wikipedia\.org|mercadolivre\.com\.br|amazon\.com(\.br)?|localhost)$/i;
 
-  // Vanity for which we've already asked the content script to (re)scrape, so we
-  // don't spam TRIGGER while a scrape is in flight.
+function contextFromTab(url: string, title: string): PageContext {
+  let u: URL;
+  try { u = new URL(url); } catch { return { kind: "none" }; }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return { kind: "none" };
+  const host = u.hostname.replace(/^www\./, "").toLowerCase();
+
+  if (/(^|\.)linkedin\.com$/.test(host)) {
+    const vanity = vanityOf(url);
+    if (vanity) return { kind: "linkedin-person", vanity };
+    const slug = u.pathname.match(/^\/company\/([^/?#]+)/)?.[1];
+    if (slug) {
+      // Título da aba: "(3) Transcourier: Visão geral | LinkedIn"
+      const name = title.replace(/^\(\d+\)\s*/, "").split(/\s*[|:]\s*/)[0]!.trim() || slug.replace(/-/g, " ");
+      return { kind: "linkedin-company", name, url: `https://www.linkedin.com/company/${slug}` };
+    }
+    return { kind: "none" };
+  }
+  if (/(^|\.)limoapp\.com\.br$/.test(host)) {
+    const key = u.pathname.match(/^\/discovery\/company\/([^/?#]+)/)?.[1];
+    return key ? { kind: "limo-company", key: decodeURIComponent(key) } : { kind: "none" };
+  }
+  if (SKIP_HOST.test(host) || /^\d+\.\d+\.\d+\.\d+$/.test(host) || !host.includes(".")) return { kind: "none" };
+  return { kind: "site", domain: host, title };
+}
+
+function sameContext(a: PageContext, b: PageContext): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+export function App() {
+  const { accessToken, user, tab, setTab, setAuth } = useStore();
+  const [loading, setLoading] = useState(true);
   const pendingVanityRef = useRef<string | null>(null);
 
   useEffect(() => {
-    // Telemetria anônima do funil: painel aberto. Fire-and-forget.
     track("app_open");
 
-    // ── Keep the panel aligned with whatever LinkedIn profile the active tab
-    // shows. Runs on mount, on tab switch, and on in-tab navigation (SPA or full).
-    // If the tab shows a profile we're not displaying, we proactively trigger a
-    // scrape instead of passively waiting for a message that may never arrive.
     async function syncToActiveTab() {
-      let tabUrl = "";
-      try {
-        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-        tabUrl = tab?.url ?? "";
-      } catch { return; }
-
-      const tabVanity = vanityOf(tabUrl);
-      if (!tabVanity) return; // not a profile page — leave the current view alone
-
+      let t: chrome.tabs.Tab | undefined;
+      try { [t] = await chrome.tabs.query({ active: true, currentWindow: true }); } catch { return; }
+      if (!t?.url) return;
       const store = useStore.getState();
-      const shownVanity = vanityOf(store.linkedInData?.linkedinUrl);
+      const ctx = contextFromTab(t.url, t.title ?? "");
+      if (!sameContext(ctx, store.page)) store.setPage(ctx);
 
-      // Already showing this exact profile → just make sure we're on the view.
-      if (shownVanity === tabVanity && store.linkedInData) {
-        pendingVanityRef.current = null;
-        if (store.view !== "linkedin") store.setView("linkedin");
-        return;
-      }
-
-      // Different profile (or nothing shown). Prefer fresh-enough cached data,
-      // otherwise clear and ask the content script to scrape THIS profile.
+      if (ctx.kind !== "linkedin-person") return;
+      // Perfil do LinkedIn: o content script lê a página; reaproveita o que já leu.
+      const shown = vanityOf(store.linkedInData?.linkedinUrl);
+      if (shown === ctx.vanity && store.linkedInData) { pendingVanityRef.current = null; return; }
       const stored = await chrome.storage.local.get(["linkedin_data"]).catch(() => ({} as any));
-      const storedVanity = vanityOf(stored.linkedin_data?.linkedinUrl);
-
-      if (storedVanity === tabVanity && stored.linkedin_data) {
+      if (vanityOf(stored.linkedin_data?.linkedinUrl) === ctx.vanity && stored.linkedin_data) {
         pendingVanityRef.current = null;
         store.setLinkedInData({ ...stored.linkedin_data, enriching: false });
       } else {
         store.setLinkedInData(null);
-        if (pendingVanityRef.current !== tabVanity) {
-          pendingVanityRef.current = tabVanity;
+        if (pendingVanityRef.current !== ctx.vanity) {
+          pendingVanityRef.current = ctx.vanity;
           chrome.runtime.sendMessage({ type: "TRIGGER_LINKEDIN_SCRAPE" }).catch(() => {});
         }
       }
-      store.setView("linkedin");
     }
 
-    // ── Bootstrap: restore auth, then sync to the active tab ─────────────────
-    chrome.storage.local.get(["accessToken", "user"], async (result) => {
-      if (result.accessToken && result.user) setAuth(result.accessToken, result.user);
+    chrome.storage.local.get(["accessToken", "user"], async (r) => {
+      if (r.accessToken && r.user) setAuth(r.accessToken, r.user);
       await syncToActiveTab();
       setLoading(false);
     });
 
-    // ── Live updates pushed by the content script ────────────────────────────
-    const handler = (msg: any) => {
+    const onMessage = (msg: any) => {
       const store = useStore.getState();
-
-      if (msg.type === "FLASH_SUMMARY") {
-        store.setFlashSummary(msg.payload);
-        return;
-      }
-
       if (msg.type === "LINKEDIN_PROFILE_STARTED") {
-        pendingVanityRef.current = null; // request fulfilled
+        pendingVanityRef.current = null;
         store.setLinkedInData({
-          ...msg.payload,
-          company:         null,
-          allDomains:      [],
-          email:           null,
-          phone:           null,
-          twitter:         null,
-          website:         null,
-          emailCandidates: [],
-          emailConfidence: null,
-          enriching:       true,
+          ...msg.payload, company: null, allDomains: [], email: null, phone: null, twitter: null,
+          website: null, emailCandidates: [], emailConfidence: null, enriching: true,
         });
-        if (store.view !== "linkedin") store.setView("linkedin");
       }
-
       if (msg.type === "LINKEDIN_PROFILE_DONE") {
         pendingVanityRef.current = null;
         store.setLinkedInData({ ...msg.payload, enriching: false });
-        if (store.view !== "linkedin") store.setView("linkedin");
       }
     };
-    chrome.runtime.onMessage.addListener(handler);
+    chrome.runtime.onMessage.addListener(onMessage);
 
-    // ── Login ao vivo: o service worker grava o token vindo do cadastro na web
-    // (handoff). Quando accessToken aparece no storage, o painel loga na hora,
-    // sem a pessoa precisar reabrir/relogar.
-    const onStorageChanged = (
-      changes: { [k: string]: chrome.storage.StorageChange },
-      area: string,
-    ) => {
-      if (area !== "local" || !changes.accessToken?.newValue) return;
-      chrome.storage.local.get(["accessToken", "user"], (r) => {
-        if (r.accessToken && r.user) setAuth(r.accessToken, r.user);
-      });
+    // Login vindo do cadastro na web (handoff) ou sessão encerrada pela API.
+    const onStorage = (changes: { [k: string]: chrome.storage.StorageChange }, area: string) => {
+      if (area !== "local" || !changes.accessToken) return;
+      if (!changes.accessToken.newValue) { useStore.setState({ accessToken: null, user: null }); return; }
+      chrome.storage.local.get(["accessToken", "user"], (r) => { if (r.accessToken && r.user) setAuth(r.accessToken, r.user); });
     };
-    chrome.storage.onChanged.addListener(onStorageChanged);
+    chrome.storage.onChanged.addListener(onStorage);
 
-    // ── Follow the active tab: profile switches + tab activation ─────────────
-    const onTabUpdated = (_tabId: number, changeInfo: chrome.tabs.TabChangeInfo, tab: chrome.tabs.Tab) => {
-      if (tab?.active && (changeInfo.url || changeInfo.status === "complete")) syncToActiveTab();
+    const onUpdated = (_id: number, info: chrome.tabs.TabChangeInfo, t: chrome.tabs.Tab) => {
+      if (t?.active && (info.url || info.status === "complete" || info.title)) syncToActiveTab();
     };
-    const onTabActivated = () => syncToActiveTab();
-    chrome.tabs.onUpdated.addListener(onTabUpdated);
-    chrome.tabs.onActivated.addListener(onTabActivated);
+    const onActivated = () => syncToActiveTab();
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.tabs.onActivated.addListener(onActivated);
 
     return () => {
-      chrome.runtime.onMessage.removeListener(handler);
-      chrome.storage.onChanged.removeListener(onStorageChanged);
-      chrome.tabs.onUpdated.removeListener(onTabUpdated);
-      chrome.tabs.onActivated.removeListener(onTabActivated);
+      chrome.runtime.onMessage.removeListener(onMessage);
+      chrome.storage.onChanged.removeListener(onStorage);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      chrome.tabs.onActivated.removeListener(onActivated);
     };
   }, []);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-screen">
-        <span style={{ color: "#666", fontSize: "12px" }}>Carregando...</span>
-      </div>
-    );
-  }
-
+  if (loading) return <div className="loading" style={{ justifyContent: "center", height: "100vh" }}>Carregando…</div>;
   if (!accessToken || !user) return <LoginView />;
 
   return (
-    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+    <div className="app">
       <Header />
-      {flashSummary && <FlashSummary analysis={flashSummary} />}
-      <main style={{ flex: 1, overflow: "auto" }}>
-        {view === "home"     && <HomeView />}
-        {view === "contact"  && <ContactView />}
-        {view === "content"  && <ContentView />}
-        {view === "coaching" && <CoachingView />}
-        {view === "linkedin" && <LinkedInView />}
+      <div className="tabs" style={{ background: "#fff", borderBottom: "1px solid var(--border)" }}>
+        <button className={`tab ${tab === "page" ? "on" : ""}`} onClick={() => setTab("page")}><Compass size={13} /> Nesta página</button>
+        <button className={`tab ${tab === "search" ? "on" : ""}`} onClick={() => setTab("search")}><Search size={13} /> Buscar empresa</button>
+      </div>
+      <main className="main">
+        {tab === "page" ? <PageView /> : <SearchView />}
       </main>
+      <div className="foot">
+        <button className="btn ghost sm" onClick={() => openInLimo("/discovery")}>Descobrir</button>
+        <button className="btn ghost sm" onClick={() => openInLimo("/lists")}>Listas</button>
+        <button className="btn ghost sm" onClick={() => openInLimo("/garimpo")}>Garimpo</button>
+        <button className="btn ghost sm" onClick={() => openInLimo("/contacts")}>Contatos</button>
+      </div>
     </div>
   );
 }
 
 function Header() {
-  const { user, view, logout } = useStore();
-  const logoUrl = chrome.runtime.getURL("icons/icon128.png");
-
-  // Hide header on scraping views to save vertical space
-  const minimal = view === "linkedin" || view === "company";
-
+  const { user, logout } = useStore();
   return (
-    <div style={{
-      display: "flex", justifyContent: "space-between", alignItems: "center",
-      padding: minimal ? "8px 14px" : "10px 14px",
-      borderBottom: "1px solid #dde4ee",
-      background: "#ffffff",
-      boxShadow: "0 1px 4px rgba(0,0,0,0.04)",
-    }}>
-      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-        <img src={logoUrl} alt="Limo" style={{ width: minimal ? 22 : 28, height: minimal ? 22 : 28, objectFit: "contain" }} />
-        <span style={{ fontSize: minimal ? "13px" : "15px", fontWeight: 900, color: "#1a2332", letterSpacing: "-0.01em" }}>Limo</span>
-      </div>
-      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-        <span style={{ fontSize: "11px", color: "#8898aa" }}>{user?.name?.split(" ")[0]}</span>
-        <button
-          onClick={logout}
-          style={{ background: "none", border: "none", color: "#8898aa", cursor: "pointer", fontSize: "11px", fontFamily: "inherit", fontWeight: 900 }}
-        >
-          sair
-        </button>
+    <div className="hdr" style={{ position: "static", borderBottom: "none" }}>
+      <div className="hdr-top">
+        <div className="brand">
+          <img src={chrome.runtime.getURL("icons/icon128.png")} alt="" />
+          Limo
+        </div>
+        <div className="hdr-user">
+          <button className="link-btn" onClick={() => openInLimo("/dashboard")} title="Abrir o painel do Limo"><ExternalLink size={12} /> Painel</button>
+          <span>{user?.name?.split(" ")[0]}</span>
+          <button className="link-btn" onClick={logout} title="Sair"><LogOut size={12} /></button>
+        </div>
       </div>
     </div>
   );

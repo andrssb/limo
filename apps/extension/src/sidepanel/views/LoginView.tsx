@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { useStore } from "../../store.js";
-import { T } from "../theme.js";
+import { API_BASE, APP_URL } from "../../lib/api.js";
 import { track } from "../../lib/telemetry.js";
 
-const API_BASE = "https://api.limoapp.com.br/v1";
-const SIGNUP_URL = "https://app.limoapp.com.br/register";
+const SIGNUP_URL = `${APP_URL}/register`;
 
 export function LoginView() {
   const { setAuth } = useStore();
@@ -13,7 +13,6 @@ export function LoginView() {
   const [error, setError]       = useState("");
   const [loading, setLoading]   = useState(false);
 
-  // Telemetria anônima do funil: tela de login exibida.
   useEffect(() => { track("login_view"); }, []);
 
   async function handleLogin(e: React.FormEvent) {
@@ -22,10 +21,10 @@ export function LoginView() {
     try {
       const res  = await fetch(`${API_BASE}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
       const data = await res.json();
-      track("login_attempt", res.ok); // funil: tentou logar (com desfecho)
-      if (!res.ok) throw new Error(data.message ?? "Erro ao fazer login");
+      track("login_attempt", res.ok);
+      if (!res.ok) throw new Error(data.message ?? "E-mail ou senha incorretos");
+      await chrome.storage.local.set({ user: data.user, refreshToken: data.tokens.refreshToken });
       setAuth(data.tokens.accessToken, data.user);
-      chrome.storage.local.set({ user: data.user, refreshToken: data.tokens.refreshToken });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -33,56 +32,33 @@ export function LoginView() {
     }
   }
 
-  const logoUrl = chrome.runtime.getURL("logo_oficial.png");
-
-  // Abre o cadastro na web já passando o ID desta extensão. Ao final do cadastro,
-  // a web devolve a sessão pra cá (handoff) e o painel loga sozinho.
+  // Abre o cadastro na web com o id desta extensão; no fim a web devolve a
+  // sessão (handoff) e o painel entra sozinho.
   function openSignup() {
-    const url = `${SIGNUP_URL}?ext=${encodeURIComponent(chrome.runtime.id)}`;
-    chrome.tabs.create({ url });
+    chrome.tabs.create({ url: `${SIGNUP_URL}?ext=${encodeURIComponent(chrome.runtime.id)}` });
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", minHeight: "100vh", padding: "24px", background: T.bg }}>
-      <div style={{ marginBottom: "20px", textAlign: "center" }}>
-        <img src={logoUrl} alt="Limo" style={{ width: 140, height: "auto", objectFit: "contain", marginBottom: 8 }} />
+    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", justifyContent: "center", padding: 24, gap: 18 }}>
+      <div style={{ textAlign: "center" }}>
+        <img src={chrome.runtime.getURL("logo_oficial.png")} alt="Limo" style={{ width: 120, height: "auto" }} />
+        <div className="sub" style={{ marginTop: 10 }}>
+          Veja quem é a empresa de qualquer site, as pessoas com cargo e as tecnologias, e salve direto nas suas listas.
+        </div>
       </div>
 
-      {/* Cadastro em primeiro plano: quase todo mundo que instala ainda NÃO tem
-          conta. O botão principal cria conta; o login fica como opção secundária. */}
-      <div style={{ width: "100%", textAlign: "center", marginBottom: "6px" }}>
-        <div style={{ fontSize: "15px", fontWeight: 900, color: "#1a2332" }}>Comece agora</div>
-        <div style={{ fontSize: "12px", color: "#8898aa", marginTop: "3px" }}>Crie sua conta em menos de um minuto</div>
-      </div>
+      {/* Cadastro primeiro: quase todo mundo que instala ainda não tem conta. */}
+      <button className="btn primary block" style={{ minHeight: 38 }} onClick={openSignup}>Criar conta</button>
 
-      <button
-        type="button"
-        onClick={openSignup}
-        style={{ width: "100%", background: T.green, border: "none", color: "#1a2332", padding: "11px", borderRadius: "8px", cursor: "pointer", fontFamily: "inherit", fontSize: "13px", fontWeight: 900, marginTop: "12px" }}
-      >
-        Criar conta
-      </button>
-
-      <div style={{ width: "100%", display: "flex", alignItems: "center", gap: "10px", margin: "16px 0 12px" }}>
-        <div style={{ flex: 1, height: 1, background: "#e4e9f0" }} />
-        <span style={{ fontSize: "11px", color: "#8898aa" }}>ou entre na sua conta</span>
-        <div style={{ flex: 1, height: 1, background: "#e4e9f0" }} />
-      </div>
-
-      <form onSubmit={handleLogin} style={{ width: "100%", display: "flex", flexDirection: "column", gap: "10px" }}>
-        <input type="email" placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} required style={inputStyle} />
-        <input type="password" placeholder="Senha" value={password} onChange={(e) => setPassword(e.target.value)} required style={inputStyle} />
-        {error && <div style={{ color: T.red, fontSize: "12px", textAlign: "center" }}>{error}</div>}
-        <button type="submit" disabled={loading} style={{ background: "transparent", border: "1px solid #dde4ee", color: "#1a2332", padding: "9px", borderRadius: "8px", cursor: loading ? "wait" : "pointer", fontFamily: "inherit", fontSize: "13px", fontWeight: 900, marginTop: "4px" }}>
-          {loading ? "Entrando..." : "Entrar"}
+      <form className="card col" style={{ gap: 8 }} onSubmit={handleLogin}>
+        <div className="card-t" style={{ marginBottom: 2 }}><span>Já tem conta? Entre</span></div>
+        <input className="input" type="email" placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <input className="input" type="password" placeholder="Senha" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        {error && <div className="err">{error}</div>}
+        <button className="btn block" type="submit" disabled={loading}>
+          {loading ? <><Loader2 size={13} className="spin" /> Entrando…</> : "Entrar"}
         </button>
       </form>
     </div>
   );
 }
-
-const inputStyle: React.CSSProperties = {
-  background: "#ffffff", border: "1px solid #dde4ee", color: "#1a2332",
-  padding: "9px 12px", borderRadius: "8px", fontFamily: "inherit",
-  fontSize: "12px", fontWeight: 900, outline: "none", width: "100%",
-};

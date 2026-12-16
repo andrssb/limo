@@ -1,45 +1,41 @@
 import { create } from "zustand";
-import type { Contact, CallAnalysis, LinkedInProfileData } from "@limo/types";
-
-export type View = "home" | "contact" | "content" | "settings" | "coaching" | "linkedin";
+import type { LinkedInProfileData } from "@limo/types";
 
 export interface LinkedInState extends LinkedInProfileData {
   enriching: boolean;
 }
 
-interface AuthState {
+// O que a aba ativa está mostrando, para a aba "Nesta página".
+export type PageContext =
+  | { kind: "none" }
+  | { kind: "linkedin-person"; vanity: string }
+  | { kind: "linkedin-company"; name: string; url: string }
+  | { kind: "limo-company"; key: string }
+  | { kind: "site"; domain: string; title: string };
+
+export type Tab = "page" | "search";
+
+interface User { id: string; name: string; email: string; role: string }
+
+interface AppStore {
   accessToken: string | null;
-  user: { id: string; name: string; email: string; role: string } | null;
-}
-
-interface UIState {
-  activeContact: Contact | null;
-  flashSummary: CallAnalysis | null;
-  isGenerating: boolean;
-  generatedContent: string | null;
-  view: View;
+  user: User | null;
+  tab: Tab;
+  page: PageContext;
   linkedInData: LinkedInState | null;
-}
 
-interface AppStore extends AuthState, UIState {
-  setAuth: (token: string, user: AppStore["user"]) => void;
+  setAuth: (token: string, user: User | null) => void;
   logout: () => void;
-  setActiveContact: (contact: Contact | null) => void;
-  setFlashSummary: (analysis: CallAnalysis | null) => void;
-  setGenerating: (v: boolean) => void;
-  setGeneratedContent: (content: string | null) => void;
-  setView: (view: View) => void;
+  setTab: (tab: Tab) => void;
+  setPage: (page: PageContext) => void;
   setLinkedInData: (data: LinkedInState | null) => void;
 }
 
 export const useStore = create<AppStore>((set) => ({
   accessToken: null,
   user: null,
-  activeContact: null,
-  flashSummary: null,
-  isGenerating: false,
-  generatedContent: null,
-  view: "home",
+  tab: "page",
+  page: { kind: "none" },
   linkedInData: null,
 
   setAuth: (accessToken, user) => {
@@ -47,13 +43,10 @@ export const useStore = create<AppStore>((set) => ({
     set({ accessToken, user });
   },
   logout: () => {
-    chrome.storage.local.remove(["accessToken"]);
-    set({ accessToken: null, user: null, activeContact: null });
+    chrome.storage.local.remove(["accessToken", "refreshToken", "user"]);
+    set({ accessToken: null, user: null });
   },
-  setActiveContact: (contact) => set({ activeContact: contact, view: contact ? "contact" : "home" }),
-  setFlashSummary: (analysis) => set({ flashSummary: analysis }),
-  setGenerating: (isGenerating) => set({ isGenerating }),
-  setGeneratedContent: (generatedContent) => set({ generatedContent }),
-  setView: (view: View) => set({ view }),
+  setTab: (tab) => set({ tab }),
+  setPage: (page) => set({ page }),
   setLinkedInData: (linkedInData) => set({ linkedInData }),
 }));
