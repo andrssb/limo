@@ -17,6 +17,12 @@ const envSchema = z.object({
   STORAGE_REGION: z.string().default("us-east-1"),
   RESEND_API_KEY: z.string().default(""),
   EMAIL_FROM: z.string().default("Limo <noreply@limo.app>"),
+  // SMTP (ex.: caixa da Hostinger). Quando configurado, é o 1º caminho de envio.
+  SMTP_HOST: z.string().default(""),
+  SMTP_PORT: z.coerce.number().default(465),
+  SMTP_USER: z.string().default(""),
+  SMTP_PASS: z.string().default(""),
+  SMTP_FROM: z.string().default(""),
   STRIPE_SECRET_KEY: z.string().default(""),
   STRIPE_WEBHOOK_SECRET: z.string().default(""),
   STRIPE_PRICE_START: z.string().default(""),

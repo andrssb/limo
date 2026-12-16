@@ -7,9 +7,15 @@ import { requireAuth, requireManager } from "../middleware/auth.js";
 import { addJob, QUEUES } from "../lib/queue.js";
 import { summarizeQuota } from "../lib/quotas.js";
 import { randomBytes } from "crypto";
+import { config } from "../config.js";
+import { sendInviteEmail } from "../services/invite_email.js";
 
 function generateCode(): string {
   return randomBytes(5).toString("hex").toUpperCase(); // 10 chars, e.g. "A3F9C12E04"
+}
+
+export function inviteLink(code: string): string {
+  return `${config.APP_URL.replace(/\/$/, "")}/convite/${code}`;
 }
 
 export async function teamsRoutes(fastify: FastifyInstance): Promise<void> {
@@ -37,13 +43,34 @@ export async function teamsRoutes(fastify: FastifyInstance): Promise<void> {
 
   // ── Invites ─────────────────────────────────────────────────────────────────
 
+  // Envia (ou reenvia) o e-mail de um convite que tem e-mail.
+  async function emailInvite(invite: typeof teamInvites.$inferSelect, inviterId: string) {
+    if (!invite.email) return { sent: false, provider: null, error: "convite sem e-mail" } as const;
+    const [team] = await db.select({ name: teams.name }).from(teams).where(eq(teams.id, invite.teamId)).limit(1);
+    const [inviter] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, inviterId)).limit(1);
+    const res = await sendInviteEmail({
+      to: invite.email,
+      link: inviteLink(invite.code),
+      teamName: team?.name ?? "Limo",
+      inviterName: inviter?.name ?? "Seu gestor",
+      inviterEmail: inviter?.email,
+      role: invite.role,
+      expiresAt: invite.expiresAt,
+    });
+    if (res.sent) await db.update(teamInvites).set({ emailSentAt: new Date() }).where(eq(teamInvites.id, invite.id));
+    return res;
+  }
+
   fastify.post("/teams/invites", { preHandler: [requireManager] }, async (request, reply) => {
     const { id: userId, teamId } = request.user;
     if (!teamId) return reply.code(400).send({ message: "Usuário não pertence a um time" });
 
     const body = z.object({
       maxUses: z.number().int().positive().optional(),
-      expiresInDays: z.number().int().positive().default(7),
+      expiresInDays: z.number().int().positive().max(30).default(7),
+      role: z.enum(["sdr", "bdr", "manager"]).default("bdr"),
+      email: z.string().trim().toLowerCase().email().optional(),
+      sendEmail: z.boolean().default(true),
     }).parse(request.body ?? {});
 
     const expiresAt = new Date();
@@ -53,11 +80,27 @@ export async function teamsRoutes(fastify: FastifyInstance): Promise<void> {
       teamId,
       code: generateCode(),
       createdBy: userId,
-      maxUses: body.maxUses ?? null,
+      // Convite por e-mail é de uma pessoa só.
+      maxUses: body.email ? 1 : (body.maxUses ?? null),
       expiresAt,
+      role: body.role,
+      email: body.email ?? null,
     }).returning();
 
-    return reply.code(201).send({ invite });
+    const email = body.email && body.sendEmail ? await emailInvite(invite!, userId) : null;
+    return reply.code(201).send({ invite: { ...invite, link: inviteLink(invite!.code) }, email });
+  });
+
+  fastify.post("/teams/invites/:code/send", { preHandler: [requireManager] }, async (request, reply) => {
+    const { code } = request.params as { code: string };
+    const { id: userId, teamId } = request.user;
+    if (!teamId) return reply.code(400).send({ message: "Usuário não pertence a um time" });
+    const [invite] = await db.select().from(teamInvites)
+      .where(and(eq(teamInvites.code, code.toUpperCase()), eq(teamInvites.teamId, teamId), gt(teamInvites.expiresAt, new Date())))
+      .limit(1);
+    if (!invite) return reply.code(404).send({ message: "Convite não encontrado ou expirado" });
+    if (!invite.email) return reply.code(400).send({ message: "Esse convite não tem e-mail. Copie o link e mande por onde quiser." });
+    return reply.send({ email: await emailInvite(invite, userId) });
   });
 
   fastify.get("/teams/invites", { preHandler: [requireManager] }, async (request, reply) => {
@@ -68,7 +111,7 @@ export async function teamsRoutes(fastify: FastifyInstance): Promise<void> {
       .where(and(eq(teamInvites.teamId, teamId), gt(teamInvites.expiresAt, new Date())))
       .orderBy(desc(teamInvites.createdAt));
 
-    return reply.send({ invites });
+    return reply.send({ invites: invites.map((i) => ({ ...i, link: inviteLink(i.code) })) });
   });
 
   fastify.delete("/teams/invites/:code", { preHandler: [requireManager] }, async (request, reply) => {
@@ -103,8 +146,11 @@ export async function teamsRoutes(fastify: FastifyInstance): Promise<void> {
     if (invite.maxUses !== null && invite.uses >= invite.maxUses) {
       return reply.code(410).send({ message: "Este convite atingiu o limite de usos" });
     }
+    if (invite.email && invite.email.toLowerCase() !== (request.user.email ?? "").toLowerCase()) {
+      return reply.code(403).send({ message: `Este convite é para ${invite.email}. Entre com esse e-mail.` });
+    }
 
-    await db.update(users).set({ teamId: invite.teamId }).where(eq(users.id, userId));
+    await db.update(users).set({ teamId: invite.teamId, role: invite.role }).where(eq(users.id, userId));
     await db.update(teamInvites).set({ uses: invite.uses + 1 }).where(eq(teamInvites.id, invite.id));
 
     return reply.send({ success: true, teamId: invite.teamId });

@@ -2,6 +2,7 @@ import React from "react";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
+import { AcceptInvitePage } from "./pages/AcceptInvitePage";
 import { TrialExpiredPage } from "./pages/TrialExpiredPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { MembersPage } from "./pages/MembersPage";
@@ -53,6 +54,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/convite/:code" element={<AcceptInvitePage />} />
       <Route path="/trial-expired" element={<RequireAuth><TrialExpiredPage /></RequireAuth>} />
       <Route path="/oauth/:provider" element={<OAuthCallbackPage />} />
       <Route path="/" element={<RequireAuth><Layout /></RequireAuth>}>

@@ -53,6 +53,8 @@ const MIGRATIONS = [
   "0036_lia_leads",
   "0037_voice_sdr",
   "0038_disc_companies_size_rank_idx",
+  "0039_team_invites_email_role",
+  "0040_disc_companies_nome_trgm_idx",
 ];
 
 async function migrate() {

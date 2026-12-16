@@ -3,7 +3,7 @@ import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { getDb } from "@limo/db";
 import { users, teams, teamInvites, signupSurveys } from "@limo/db";
-import { eq, and, gt, ilike, isNotNull } from "drizzle-orm";
+import { eq, and, gt, ilike, isNotNull, sql } from "drizzle-orm";
 import { config } from "../config.js";
 import { sendWelcomeEmail, sendSignupAlert } from "../services/email.js";
 
@@ -44,14 +44,19 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
       if (found.maxUses !== null && found.uses >= found.maxUses) {
         return reply.code(400).send({ message: "Este convite atingiu o limite de usos" });
       }
+      if (found.email && found.email.toLowerCase() !== body.email.toLowerCase()) {
+        return reply.code(400).send({ message: `Este convite é para ${found.email}.` });
+      }
       inviteRecord = found;
     }
+    // Quem entra por convite recebe o papel do convite, nunca o que veio no corpo.
+    const role = inviteRecord ? inviteRecord.role : body.role;
 
     const [user] = await db.insert(users).values({
       email:        body.email,
       name:         body.name,
       passwordHash,
-      role:         body.role,
+      role,
       teamId:       inviteRecord?.teamId ?? null,
       jobTitle:     body.jobTitle ?? null,
     }).returning();
@@ -62,7 +67,7 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
       await db.update(teamInvites)
         .set({ uses: inviteRecord.uses + 1 })
         .where(eq(teamInvites.id, inviteRecord.id));
-    } else if (body.role === "manager" && body.teamName) {
+    } else if (role === "manager" && body.teamName) {
       const trialEndsAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       const [team] = await db.insert(teams).values({ name: body.teamName, managerId: user!.id, trialEndsAt }).returning();
       teamId = team!.id;
@@ -82,10 +87,86 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
     const tokens = signTokens(fastify, userWithTeam);
 
     // Fire-and-forget — do not block the response
-    sendWelcomeEmail({ name: user!.name, email: user!.email, role: body.role, teamName: body.teamName }).catch(console.error);
-    sendSignupAlert({ kind: "account", name: user!.name, email: user!.email, company: body.teamName, role: body.role }).catch(console.error);
+    sendWelcomeEmail({ name: user!.name, email: user!.email, role, teamName: body.teamName }).catch(console.error);
+    sendSignupAlert({ kind: "account", name: user!.name, email: user!.email, company: body.teamName, role }).catch(console.error);
 
     return reply.code(201).send({ user: sanitizeUser(userWithTeam), tokens });
+  });
+
+  // ── Convite: página pública /convite/:code ─────────────────────────────────
+
+  async function findValidInvite(code: string) {
+    const [inv] = await db.select().from(teamInvites)
+      .where(and(eq(teamInvites.code, code.trim().toUpperCase()), gt(teamInvites.expiresAt, new Date())))
+      .limit(1);
+    if (!inv) return { error: "Este convite não existe ou já expirou. Peça um novo ao seu gestor." } as const;
+    if (inv.maxUses !== null && inv.uses >= inv.maxUses) return { error: "Este convite já foi usado. Peça um novo ao seu gestor." } as const;
+    return { invite: inv } as const;
+  }
+
+  fastify.get("/auth/invite/:code", async (request, reply) => {
+    const { code } = request.params as { code: string };
+    const r = await findValidInvite(code);
+    if ("error" in r) return reply.code(404).send({ message: r.error });
+    const inv = r.invite;
+    const [team] = await db.select({ name: teams.name }).from(teams).where(eq(teams.id, inv.teamId)).limit(1);
+    const [inviter] = await db.select({ name: users.name }).from(users).where(eq(users.id, inv.createdBy)).limit(1);
+    let hasAccount = false;
+    if (inv.email) {
+      const [u] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${inv.email.toLowerCase()}`).limit(1);
+      hasAccount = Boolean(u);
+    }
+    return {
+      teamName: team?.name ?? "Limo",
+      inviterName: inviter?.name ?? null,
+      role: inv.role,
+      email: inv.email,
+      hasAccount,
+      expiresAt: inv.expiresAt,
+    };
+  });
+
+  // Aceita o convite criando a conta (ou, se o convite foi mandado para o e-mail
+  // de uma conta antiga SEM time, assume essa conta: quem abriu o link recebeu o
+  // e-mail, então é o dono do endereço). Conta que já está em outro time não é
+  // tocada.
+  fastify.post("/auth/accept-invite", async (request, reply) => {
+    const body = z.object({
+      code:     z.string().min(4),
+      name:     z.string().trim().min(2),
+      email:    z.string().trim().toLowerCase().email(),
+      password: z.string().min(8, "A senha precisa ter pelo menos 8 caracteres"),
+    }).parse(request.body);
+
+    const r = await findValidInvite(body.code);
+    if ("error" in r) return reply.code(400).send({ message: r.error });
+    const inv = r.invite;
+    if (inv.email && inv.email.toLowerCase() !== body.email) {
+      return reply.code(400).send({ message: `Este convite é para ${inv.email}.` });
+    }
+
+    const passwordHash = await bcrypt.hash(body.password, 12);
+    const [existing] = await db.select().from(users).where(sql`lower(${users.email}) = ${body.email}`).limit(1);
+    let user: typeof users.$inferSelect;
+    if (existing) {
+      const emailBound = inv.email && inv.email.toLowerCase() === existing.email.toLowerCase();
+      if (!emailBound || existing.teamId) {
+        return reply.code(409).send({ message: "Esse e-mail já tem conta no Limo. Entre com sua senha e o convite é aplicado." });
+      }
+      [user] = await db.update(users)
+        .set({ name: body.name, passwordHash, teamId: inv.teamId, role: inv.role })
+        .where(eq(users.id, existing.id)).returning() as [typeof users.$inferSelect];
+    } else {
+      [user] = await db.insert(users).values({
+        email: body.email, name: body.name, passwordHash, role: inv.role, teamId: inv.teamId,
+      }).returning() as [typeof users.$inferSelect];
+    }
+    await db.update(teamInvites).set({ uses: inv.uses + 1 }).where(eq(teamInvites.id, inv.id));
+
+    const [team] = await db.select({ name: teams.name, trialEndsAt: teams.trialEndsAt, plan: teams.plan }).from(teams).where(eq(teams.id, inv.teamId)).limit(1);
+    const userWithTeam = { ...user, trialEndsAt: team?.trialEndsAt ?? null, teamPlan: team?.plan ?? null };
+    sendSignupAlert({ kind: "account", name: user.name, email: user.email, company: team?.name, role: user.role }).catch(console.error);
+    return reply.code(201).send({ user: sanitizeUser(userWithTeam), tokens: signTokens(fastify, userWithTeam) });
   });
 
   fastify.post("/auth/login", async (request, reply) => {

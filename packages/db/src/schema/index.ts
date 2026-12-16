@@ -476,6 +476,9 @@ export const teamInvites = pgTable(
     maxUses: integer("max_uses"),
     uses: integer("uses").notNull().default(0),
     expiresAt: timestamp("expires_at").notNull(),
+    email: varchar("email", { length: 320 }),
+    role: userRoleEnum("role").notNull().default("sdr"),
+    emailSentAt: timestamp("email_sent_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => ({
