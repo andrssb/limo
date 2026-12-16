@@ -2,19 +2,12 @@ import type { ExtensionMessage, ExtensionResponse } from "@limo/types";
 import { track } from "../lib/telemetry.js";
 
 const API_BASE = "https://api.limoapp.com.br/v1";
-const SIGNUP_URL = "https://app.limoapp.com.br/register";
 
 chrome.runtime.onInstalled.addListener((details) => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
-  // Só na instalação de verdade — em update/chrome_update abrir aba seria spam.
-  if (details.reason !== "install") return;
-  track("install");
-  // Instalar não muda NADA na tela, e o Chrome joga o ícone pro menu de
-  // extensões (escondido atrás do quebra-cabeça). Sem este empurrão a pessoa
-  // esquece que instalou: dos ~50 que instalaram, 5 abriram o painel. Abre o
-  // cadastro já com o id desta extensão — no fim a web devolve a sessão pelo
-  // handoff (onMessageExternal) e o painel loga sozinho.
-  chrome.tabs.create({ url: `${SIGNUP_URL}?ext=${encodeURIComponent(chrome.runtime.id)}` });
+  // A extensão é só para clientes: o acesso vem do convite do gestor, então a
+  // instalação não abre mais a página de cadastro.
+  if (details.reason === "install") track("install");
 });
 
 // ── Handoff de sessão do app web → extensão ──────────────────────────────────

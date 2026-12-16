@@ -1,10 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useStore } from "../../store.js";
-import { API_BASE, APP_URL } from "../../lib/api.js";
+import { API_BASE } from "../../lib/api.js";
 import { track } from "../../lib/telemetry.js";
-
-const SIGNUP_URL = `${APP_URL}/register`;
 
 export function LoginView() {
   const { setAuth } = useStore();
@@ -32,12 +30,6 @@ export function LoginView() {
     }
   }
 
-  // Abre o cadastro na web com o id desta extensão; no fim a web devolve a
-  // sessão (handoff) e o painel entra sozinho.
-  function openSignup() {
-    chrome.tabs.create({ url: `${SIGNUP_URL}?ext=${encodeURIComponent(chrome.runtime.id)}` });
-  }
-
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", justifyContent: "center", padding: 24, gap: 18 }}>
       <div style={{ textAlign: "center" }}>
@@ -47,18 +39,19 @@ export function LoginView() {
         </div>
       </div>
 
-      {/* Cadastro primeiro: quase todo mundo que instala ainda não tem conta. */}
-      <button className="btn primary block" style={{ minHeight: 38 }} onClick={openSignup}>Criar conta</button>
-
       <form className="card col" style={{ gap: 8 }} onSubmit={handleLogin}>
-        <div className="card-t" style={{ marginBottom: 2 }}><span>Já tem conta? Entre</span></div>
+        <div className="card-t" style={{ marginBottom: 2 }}><span>Entrar no Limo</span></div>
         <input className="input" type="email" placeholder="E-mail" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <input className="input" type="password" placeholder="Senha" value={password} onChange={(e) => setPassword(e.target.value)} required />
         {error && <div className="err">{error}</div>}
-        <button className="btn block" type="submit" disabled={loading}>
+        <button className="btn primary block" type="submit" disabled={loading}>
           {loading ? <><Loader2 size={13} className="spin" /> Entrando…</> : "Entrar"}
         </button>
       </form>
+
+      <div className="small muted" style={{ textAlign: "center" }}>
+        Acesso para clientes do Limo. Ainda não tem? Peça o convite ao seu gestor: ele chega por e-mail.
+      </div>
     </div>
   );
 }

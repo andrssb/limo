@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Limo",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Veja a empresa de qualquer site ou perfil do LinkedIn: dados da Receita, pessoas com cargo e tecnologias. Salve nas suas listas.",
   "icons": {
     "16": "icons/icon16.png",
