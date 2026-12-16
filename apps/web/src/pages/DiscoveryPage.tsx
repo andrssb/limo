@@ -131,7 +131,7 @@ export function DiscoveryPage() {
           state:         state         || undefined,
           employeeRange: employeeRange || undefined,
           onlyWithSite:  onlyWithSite  || undefined,
-          limit: 2000,
+          limit: 1000,
         }),
       });
       setResults(res.companies);
@@ -186,7 +186,7 @@ export function DiscoveryPage() {
               <div className="form-label">Nome da empresa ou CNPJ</div>
               <input
                 className="form-input"
-                placeholder="Ex: Transcourier, Magazine Luiza, 47.960.950/0001-21"
+                placeholder="Nome fantasia, razão social ou CNPJ"
                 value={nameQuery}
                 onChange={(e) => setNameQuery(e.target.value)}
               />
