@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { CheckCircle2, Building2, UserSearch, Mic2 } from "lucide-react";
 
 // Página de destino do Google Ads (/demo). Formulário curto: o lead pede a
@@ -46,7 +47,13 @@ export default function Demo() {
   const [form, setForm] = useState({ name: "", company: "", phone: "", email: "", team: "" });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ calendlyUrl?: string } | null>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+  // /demo/obrigado é a página de destino da conversão no Google Ads: só chega
+  // nela quem enviou o formulário.
+  const [done, setDone] = useState<{ calendlyUrl?: string } | null>(
+    location.pathname.startsWith("/demo/obrigado") ? ((location.state as { calendlyUrl?: string } | null) || {}) : null,
+  );
 
   useEffect(() => { loadGtag(); document.title = "Limo | Demonstração"; }, []);
 
@@ -98,7 +105,10 @@ export default function Demo() {
       if (GADS_ID && GADS_LABEL && window.gtag) {
         window.gtag("event", "conversion", { send_to: `${GADS_ID}/${GADS_LABEL}` });
       }
-      setDone({ calendlyUrl: data.calendlyUrl || undefined });
+      const result = { calendlyUrl: data.calendlyUrl || undefined };
+      setDone(result);
+      navigate(`/demo/obrigado${window.location.search}`, { state: result });
+      if (window.gtag) window.gtag("event", "page_view", { page_location: window.location.href, page_title: "Limo | Demonstração pedida" });
     } catch {
       setError("Erro de conexão. Verifique sua internet e tente de novo.");
     } finally {

@@ -12,6 +12,7 @@ export default function App() {
       <Route path="/" element={<Home />} />
       <Route path="/cadastro" element={<Signup />} />
       <Route path="/demo" element={<Demo />} />
+      <Route path="/demo/obrigado" element={<Demo />} />
       <Route path="/privacidade" element={<PrivacyPolicy />} />
       <Route path="/termos" element={<TermsOfService />} />
       <Route path="*" element={<Home />} />
