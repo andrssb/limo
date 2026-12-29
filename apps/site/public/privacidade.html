@@ -90,7 +90,7 @@
       <li><strong>Local:</strong> os dados ficam em banco de dados PostgreSQL e em cache Redis, em servidor da Hostinger localizado no Brasil. Os áudios de chamadas ficam em armazenamento de objetos no mesmo servidor.</li>
       <li><strong>Proteção:</strong> transmissão sempre por HTTPS/TLS; senhas com hash bcrypt; tokens e credenciais de integração criptografados em repouso; acesso restrito por variáveis de ambiente. Nenhuma credencial é armazenada em código.</li>
       <li><strong>Retenção:</strong> mantemos os dados enquanto sua conta estiver ativa. Resultados de enriquecimento são mantidos em cache por até 90 dias. Ao solicitar exclusão da conta, removemos os dados pessoais em até 30 dias, salvo obrigação legal de retenção.</li>
-      <li><strong>Dados locais da extensão:</strong> ficam no seu navegador (<code>chrome.storage</code>) os tokens de sessão, os dados básicos da sua conta, o último perfil do LinkedIn lido, a última lista usada, os sites em que você ativou o coach e um identificador aleatório de uso. Os tokens e os dados da conta são apagados ao sair; o restante, ao remover a extensão.</li>
+      <li><strong>Dados locais da extensão:</strong> ficam no seu navegador (<code>chrome.storage</code>) os tokens de sessão, os dados básicos da sua conta, o último perfil do LinkedIn lido, a última lista usada, os sites em que você ativou o coach e um identificador aleatório de uso. Os tokens e os dados da conta são apagados ao sair; os sites do coach, quando você os desativa; o restante, ao remover a extensão.</li>
     </ul>
   </section>
 
@@ -130,7 +130,7 @@
       <li><strong>Discadores no navegador:</strong> na primeira ligação em um site, a extensão pergunta se você quer ativar o coach ali. Se você aceitar, a autorização vale para aquele site e a captura das duas vozes começa <strong>automaticamente nas próximas ligações</strong>.</li>
       <li><strong>VoIP conectado à sua conta:</strong> quando o VoIP avisa que uma ligação começou, a captura do seu microfone começa <strong>automaticamente</strong>. A gravação completa da ligação pode ser recebida do próprio VoIP.</li>
     </ul>
-    <p>Um indicador da Limo aparece na tela enquanto o coach está ouvindo. Nos discadores e no VoIP, a captura termina com a ligação. Para impedir novas capturas, saia da sua conta na extensão ou remova a extensão do navegador.</p>
+    <p>Um indicador da Limo aparece na tela enquanto o coach está ouvindo. Nos discadores e no VoIP, a captura termina com a ligação ou quando você clica em <strong>Parar</strong>, no indicador ou no painel lateral. O que foi gravado até esse momento é mantido para a análise da chamada. Nos discadores, a opção <strong>Desativar neste site</strong> retira a autorização, e a extensão volta a perguntar na próxima ligação. Para impedir qualquer nova captura, saia da sua conta na extensão ou remova a extensão do navegador.</p>
     <p>Ao fim da conversa, a gravação e a transcrição ficam salvas na sua conta para a análise da chamada. O áudio é usado para transcrição, coaching e análise das suas conversas de vendas, conforme as seções 3 a 5.</p>
 
     <h3>6.4 Uso da extensão</h3>
