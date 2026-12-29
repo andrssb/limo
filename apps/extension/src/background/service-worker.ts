@@ -91,6 +91,15 @@ chrome.runtime.onMessage.addListener(
       return true;
     }
 
+    // ── Ponte universal do coach (call-bridge → Limo) ─────────────────────
+    // Qualquer discador no navegador: a página avisa início/fim e manda o áudio
+    // das duas vozes; aqui viram sessão de coaching (dicas) + call (pós-ligação).
+    if (typeof message.type === "string" && message.type.startsWith("CALL_TAP_")) {
+      handleCallTap(message, sender.tab?.id).catch(() => {});
+      sendResponse({ ok: true });
+      return true;
+    }
+
     // ── LinkedIn scraping relay (content script → storage + side panel) ────
     if (
       message.type === "LINKEDIN_PROFILE_STARTED" ||
@@ -384,4 +393,81 @@ function dataURLToBlob(dataURL: string): Blob {
   const array = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) array[i] = binary.charCodeAt(i);
   return new Blob([array], { type: mime });
+}
+
+
+// ─── Ponte universal do coach ────────────────────────────────────────────────
+// Pedaços da gravação contínua de cada voz, juntados no fim da ligação. Ficam em
+// memória: a ligação manda áudio a cada 10 s, o que mantém o service worker vivo.
+const tapParts: Record<"sdr" | "lead", { mimeType: string; parts: Uint8Array[] }> = {
+  sdr:  { mimeType: "audio/webm", parts: [] },
+  lead: { mimeType: "audio/webm", parts: [] },
+};
+
+function b64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function handleCallTap(message: any, tabId?: number): Promise<void> {
+  switch (message.type) {
+    case "CALL_TAP_STARTED": {
+      if (!tabId) return;
+      tapParts.sdr.parts = []; tapParts.lead.parts = [];
+      const { sessionId } = (await apiFetch("/coaching/start", {
+        method: "POST",
+        body: JSON.stringify({}),
+      })) as { sessionId: string };
+      await chrome.storage.local.set({ coaching_session: { sessionId, tabId, mode: "tap", url: message.url } });
+      return;
+    }
+    case "CALL_TAP_LIVE": {
+      const active = await getActiveCoaching();
+      if (!active?.sessionId) return;
+      const res = (await apiFetch(`/coaching/${active.sessionId}/chunk`, {
+        method: "POST",
+        body: JSON.stringify({ audio: message.b64, mimeType: message.mimeType, speaker: message.speaker }),
+      }).catch(() => null)) as { tips?: unknown[]; skipped?: boolean } | null;
+      if (res && !res.skipped && res.tips?.length) {
+        chrome.tabs.sendMessage(active.tabId, { type: "COACHING_TIPS", tips: res.tips }).catch(() => {});
+      }
+      return;
+    }
+    case "CALL_TAP_PART": {
+      const t = tapParts[message.speaker as "sdr" | "lead"];
+      if (!t) return;
+      t.mimeType = message.mimeType || t.mimeType;
+      t.parts.push(b64ToBytes(message.b64));
+      return;
+    }
+    case "CALL_TAP_ENDED": {
+      const active = await getActiveCoaching();
+      if (active?.sessionId) {
+        await apiFetch(`/coaching/${active.sessionId}/end`, { method: "POST", body: "{}" }).catch(() => {});
+      }
+      const upload = async (speaker: "sdr" | "lead") => {
+        const t = tapParts[speaker];
+        if (!t.parts.length) return null;
+        const blob = new Blob(t.parts as BlobPart[], { type: t.mimeType });
+        t.parts = [];
+        if (blob.size < 1000) return null;
+        const token = await getStoredToken();
+        const form = new FormData();
+        form.append("audio", blob, `${speaker}.webm`);
+        const res = await fetch(`${API_BASE}/calls/upload`, {
+          method: "POST",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          body: form,
+        }).catch(() => null);
+        if (!res?.ok) return null;
+        return ((await res.json()) as { url?: string }).url ?? null;
+      };
+      const [sdrAudioUrl, leadAudioUrl] = await Promise.all([upload("sdr"), upload("lead")]);
+      if (!sdrAudioUrl && !leadAudioUrl) { await chrome.storage.local.remove(["coaching_session"]); return; }
+      await finalizeIngest({ sdrAudioUrl, leadAudioUrl, durationMs: message.durationMs ?? 0 });
+      return;
+    }
+  }
 }
