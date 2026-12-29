@@ -25,7 +25,7 @@ export function inviteEmail(p: {
   const font = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
   // "Time de Qualificação 1" já começa com "Time": evita "o time Time de...".
-  const team = /^time\b/i.test(p.teamName.trim()) ? p.teamName.trim() : `o time ${p.teamName.trim()}`;
+  const team = /^time\b/i.test(p.teamName.trim()) ? `o ${p.teamName.trim()}` : `o time ${p.teamName.trim()}`;
   const subject = `${inviter} convidou você para ${team} no Limo`;
 
   const step = (n: number, title: string, body: string) => `

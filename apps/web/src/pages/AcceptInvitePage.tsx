@@ -121,7 +121,7 @@ export function AcceptInvitePage() {
               </span>
               <h1 style={{ fontSize: 20, fontWeight: 600, margin: "12px 0 6px", color: "var(--text)" }}>
                 {(() => {
-                  const team = /^time\b/i.test(info.teamName) ? info.teamName : `o time ${info.teamName}`;
+                  const team = /^time\b/i.test(info.teamName) ? `o ${info.teamName}` : `o time ${info.teamName}`;
                   return info.inviterName ? `${info.inviterName.split(" ")[0]} chamou você para ${team}` : `Você foi convidado para ${team}`;
                 })()}
               </h1>
