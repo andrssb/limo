@@ -1,18 +1,19 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
+import { ThemeSwitch } from "../components/ThemeSwitch";
 import {
   Link2, ListChecks, Building2, LayoutDashboard, Download,
   Mic2, Target, TrendingUp, Trophy, BellRing, BarChart3,
   Users, BookOpen, Cpu,
 } from "lucide-react";
 
-const APP_URL = "https://app.limoapp.com.br";
+const APP_URL = import.meta.env.VITE_APP_URL || "https://app.limoapp.com.br";
 
-// WhatsApp do Victor — é o CTA principal do site. Trocar o número AQUI muda
+// WhatsApp do Luís — é o CTA principal do site. Trocar o número AQUI muda
 // todos os botões da página de uma vez.
 // Formato: 55 + DDD + número, só dígitos.
 const WHATSAPP_NUMERO = "5500000000000"; // número de exemplo
-const WHATSAPP_TEXTO  = "Oi Victor, vim pelo site da Limo. Queria entender como funciona.";
+const WHATSAPP_TEXTO  = "Oi Luís, vim pelo site da Limo. Queria entender como funciona.";
 const WHATSAPP_URL    = `https://wa.me/${WHATSAPP_NUMERO}?text=${encodeURIComponent(WHATSAPP_TEXTO)}`;
 
 function Navbar() {
@@ -29,6 +30,7 @@ function Navbar() {
           <a href="#resultados">Resultados</a>
         </div>
         <div className="navbar-cta">
+          <ThemeSwitch />
           <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" className="btn-primary" style={{ padding: "9px 18px", fontSize: "13px" }}>
             Falar no WhatsApp
           </a>
@@ -608,7 +610,7 @@ function Footer() {
           <div className="footer-links">
             <h4>Conta</h4>
             <ul>
-              <li><a href="https://app.limoapp.com.br">Acessar painel</a></li>
+              <li><a href={APP_URL}>Acessar painel</a></li>
               <li><Link to="/cadastro">Criar conta</Link></li>
             </ul>
           </div>
