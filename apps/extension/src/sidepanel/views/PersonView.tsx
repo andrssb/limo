@@ -82,6 +82,7 @@ export function PersonView() {
               <div className="row"><Mail size={13} className="muted" /> <span>{d.emailCandidates[0]}</span><span className="chip">estimado</span></div>
             )}
             {d.phone && <div className="row"><Phone size={13} className="muted" /> <span>{d.phone}</span></div>}
+            {!d.phone && d.phonePending && <div className="row"><Phone size={13} className="muted" /> <span className="muted">buscando celular...</span></div>}
             {d.website && <div className="row"><Globe size={13} className="muted" /> <span className="ellipsis">{d.website}</span></div>}
             {!d.email && !d.phone && d.emailCandidates.length === 0 && (
               <div className="muted small">E-mail e telefone não encontrados. Salve na lista e o Garimpo continua procurando.</div>

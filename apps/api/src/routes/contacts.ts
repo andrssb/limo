@@ -9,6 +9,7 @@ import { addJob, QUEUES } from "../lib/queue.js";
 import { upsertPersonToBase }     from "../services/enrichment/engine/people_base.js";
 import { resolveCnpjByDomain }    from "../services/discovery/company_discovery_engine.js";
 import { generateEmailCandidates } from "../services/enrichment/email.js";
+import { lookupPersonContact, findPersonByLinkedin, normalizeLinkedinUrl } from "../services/enrichment/engine/apollo_people.js";
 import { buildContactSearchFilter, buildContactHasPhoneFilter } from "../services/contact-search.js";
 
 const createContactSchema = z.object({
@@ -93,31 +94,63 @@ export async function contactsRoutes(fastify: FastifyInstance): Promise<void> {
       companyName:   body.companyName,
       companyDomain: primaryDomain,
       cnpj:          cnpj ?? undefined,
-      linkedinUrl:   body.linkedinUrl,
+      linkedinUrl:   normalizeLinkedinUrl(body.linkedinUrl) ?? body.linkedinUrl,
       email:         body.email,
       phone:         body.phone,
       source:        "linkedin_extension",
     }).catch(() => {});
 
+    // Base própria primeiro; Apollo (conta do Limo) só para quem nunca foi
+    // consultado. Tudo que o Apollo devolve fica gravado na enr_people.
+    const liUrl = normalizeLinkedinUrl(body.linkedinUrl);
+    const lookup = liUrl && (!body.email || !body.phone)
+      ? await lookupPersonContact({
+          linkedinUrl: liUrl,
+          firstName:   firstName || undefined,
+          lastName:    lastName  || undefined,
+          companyName: body.companyName,
+          domain:      primaryDomain,
+          jobTitle:    body.jobTitle,
+        }).catch((e) => { request.log.error({ err: e }, "[apollo] lookup falhou"); return null; })
+      : null;
+    const foundEmail = body.email ?? lookup?.email ?? null;
+    const foundPhone = body.phone ?? lookup?.phone ?? null;
+
     // Light email inference (no external API/SMTP): when the page didn't reveal
     // an email, offer professional-pattern candidates from the company domain so
     // the extension surfaces likely addresses to try. These are CANDIDATES
     // (clearly unverified) — never stored as fact in the shared base.
-    const emailCandidates = body.email
-      ? [body.email]
+    const emailCandidates = foundEmail
+      ? [foundEmail]
       : (primaryDomain && firstName && lastName)
         ? generateEmailCandidates(firstName, lastName, primaryDomain)
         : [];
 
     return reply.send({
       captured:        true,
-      email:           body.email ?? null,
-      phone:           body.phone ?? null,
+      email:           foundEmail,
+      phone:           foundPhone,
       emailsFound:     emailCandidates,
-      emailConfidence: body.email ? "probable" : (emailCandidates.length ? "guessed" : null),
-      phonesFound:     body.phone ? [body.phone] : [],
+      emailConfidence: body.email ? "probable"
+        : lookup?.email ? (lookup.emailStatus === "verified" ? "verified" : "probable")
+        : (emailCandidates.length ? "guessed" : null),
+      phonesFound:     foundPhone ? [foundPhone] : [],
+      phonePending:    !foundPhone && !!lookup?.phonePending,
       companyDomain:   primaryDomain ?? null,
       cnpj:            cnpj ?? null,
+    });
+  });
+
+  // GET /contacts/enrich/lookup?linkedinUrl= — a extensão pergunta de novo
+  // enquanto o celular do Apollo não chegou pelo webhook. Só lê a base.
+  fastify.get("/contacts/enrich/lookup", async (request, reply) => {
+    const liUrl = normalizeLinkedinUrl(String((request.query as any)?.linkedinUrl ?? ""));
+    if (!liUrl) return reply.code(400).send({ message: "linkedinUrl inválida" });
+    const p = await findPersonByLinkedin(liUrl);
+    return reply.send({
+      email:        p?.email ?? null,
+      phone:        p?.phone ?? null,
+      phonePending: !!(p?.apollo?.phoneRequested && !p.phone && !p.apollo.phoneAt),
     });
   });
 

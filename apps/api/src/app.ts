@@ -7,6 +7,7 @@ import { config } from "./config.js";
 import { getRedis } from "./lib/redis.js";
 import { authRoutes } from "./routes/auth.js";
 import { contactsRoutes } from "./routes/contacts.js";
+import { apolloWebhookRoutes } from "./routes/apollo-webhook.js";
 import { callsRoutes } from "./routes/calls.js";
 import { whatsappRoutes } from "./routes/whatsapp.js";
 import { crmRoutes } from "./routes/crm.js";
@@ -117,6 +118,7 @@ export async function buildApp() {
 
   await fastify.register(authRoutes, { prefix: V1_PREFIX });
   await fastify.register(contactsRoutes, { prefix: V1_PREFIX });
+  await fastify.register(apolloWebhookRoutes, { prefix: V1_PREFIX });
   await fastify.register(callsRoutes, { prefix: V1_PREFIX });
   await fastify.register(whatsappRoutes, { prefix: V1_PREFIX });
   await fastify.register(crmRoutes, { prefix: V1_PREFIX });

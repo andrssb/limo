@@ -134,6 +134,10 @@ async function handleMessage(message: ExtensionMessage): Promise<unknown> {
       });
     }
 
+    case "ENRICH_LOOKUP": {
+      return apiFetch(`/contacts/enrich/lookup?linkedinUrl=${encodeURIComponent(message.payload.linkedinUrl)}`);
+    }
+
     case "SAVE_CONTACT": {
       return apiFetch("/contacts", {
         method: "POST",

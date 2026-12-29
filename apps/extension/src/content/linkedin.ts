@@ -373,6 +373,7 @@ async function scrapeProfile() {
     website:             voyagerContact.website ?? null,
     emailCandidates:     [] as string[],
     emailConfidence:     null as string | null,
+    phonePending:        false,
   };
 
   // Backend enrichment via motor de enriquecimento
@@ -397,6 +398,7 @@ async function scrapeProfile() {
     state.phone           ??= d?.phone  ?? null;
     state.emailCandidates   = d?.emailsFound    ?? [];
     state.emailConfidence   = d?.emailConfidence ?? null;
+    state.phonePending      = !state.phone && !!d?.phonePending;
   }
 
   // If the user already switched profiles mid-scrape, don't clobber the panel
@@ -406,6 +408,7 @@ async function scrapeProfile() {
   lastVanity = vanity;
   lastState  = state;
   chrome.runtime.sendMessage({ type: "LINKEDIN_PROFILE_DONE", payload: state }).catch(() => {});
+  if (state.phonePending) void waitForPhone(vanity, state);
   } finally {
     scraping = false;
     scrapingVanity = null;
@@ -456,3 +459,30 @@ new MutationObserver(() => {
 }).observe(document.body, { childList: true, subtree: true });
 
 setTimeout(scrapeProfile, 2500);
+
+
+// O celular do Apollo chega depois, por webhook no Limo. Pergunta a cada 6 s,
+// por até 90 s, e atualiza o painel quando o número aparece.
+async function waitForPhone(vanity: string, state: any) {
+  for (let i = 0; i < 15; i++) {
+    await new Promise((r) => setTimeout(r, 6000));
+    if (getVanityName() !== vanity) return;
+    const res = await chrome.runtime.sendMessage({ type: "ENRICH_LOOKUP", payload: { linkedinUrl: state.linkedinUrl } }).catch(() => null);
+    const d = res?.success ? (res.data as any) : null;
+    if (!d) continue;
+    if (d.phone || !d.phonePending) {
+      state.phone        = state.phone ?? d.phone ?? null;
+      state.email        = state.email ?? d.email ?? null;
+      state.phonePending = false;
+      if (getVanityName() !== vanity) return;
+      lastState = state;
+      chrome.runtime.sendMessage({ type: "LINKEDIN_PROFILE_DONE", payload: state }).catch(() => {});
+      return;
+    }
+  }
+  state.phonePending = false;
+  if (getVanityName() === vanity) {
+    lastState = state;
+    chrome.runtime.sendMessage({ type: "LINKEDIN_PROFILE_DONE", payload: state }).catch(() => {});
+  }
+}

@@ -430,6 +430,7 @@ export interface ApiError {
 
 export type ExtensionMessage =
   | { type: "ENRICH_CONTACT";           payload: EnrichRequest }
+  | { type: "ENRICH_LOOKUP";            payload: { linkedinUrl: string } }
   | { type: "SCRAPE_PROCESSOS";         payload: ScrapeProcessosRequest }
   | { type: "SAVE_CONTACT";             payload: CreateContactRequest }
   | { type: "GET_AUTH_TOKEN" }
@@ -461,4 +462,5 @@ export interface LinkedInProfileData {
   website: string | null;
   emailCandidates: string[];
   emailConfidence: string | null;
+  phonePending?:   boolean;
 }

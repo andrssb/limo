@@ -64,6 +64,15 @@ const envSchema = z.object({
   // Sobe a confiança de "baixa" (palpite) p/ "alta" (deliverable) ou "media"
   // (catch-all). Sem chave = cai no palpite antigo. Free tier = 1 req/s.
   ABSTRACT_EMAIL_API_KEY: z.string().default(""),
+  // Apollo (conta PAGA do Limo): e-mail/celular para a extensão no LinkedIn. Toda
+  // consulta grava na enr_people; quem já foi consultado não gasta crédito de novo.
+  APOLLO_API_KEY: z.string().default(""),
+  APOLLO_MONTHLY_CAP: z.coerce.number().int().min(0).default(500),
+  // Celular custa ~8 créditos e chega por webhook; desligar com "false".
+  APOLLO_REVEAL_PHONE: z.string().default("true").transform((v) => v !== "false"),
+  APOLLO_WEBHOOK_SECRET: z.string().default(""),
+  // URL pública da API (para o webhook do Apollo).
+  API_PUBLIC_URL: z.string().default("https://api.limoapp.com.br"),
   // Enriquecimento pago plugável. Provedor ativo (default assertiva).
   ENRICHMENT_PROVIDER: z.string().default("assertiva"),
   // Assertiva Localize — OAuth2 client_credentials (Basic auth → bearer token).
