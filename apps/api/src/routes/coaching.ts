@@ -2,7 +2,8 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { getDb } from "@limo/db";
 import { coachingSessions, productMaterials, salesReferences, salesInsights, coachingKnowledge } from "@limo/db";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, sql } from "drizzle-orm";
+import { config } from "../config.js";
 import { requireAuth } from "../middleware/auth.js";
 import { transcribeAudioBuffer } from "../services/transcription.js";
 import { askClaude } from "../lib/llm.js";
@@ -22,6 +23,9 @@ const DEFAULT_SALES_REFS = [
   { name: "Diego Maia",       youtubeHandle: "diegomaia",      instagramHandle: "diegomaia",      specialty: "Liderança em vendas, motivação de times, cultura de alta performance e estratégias de crescimento B2B" },
   { name: "Thiago Concer",    youtubeHandle: "thiagoconcer",   instagramHandle: "thiagoconcer",   specialty: "Inside sales, scripts de vendas, qualificação de leads e treinamento de equipes BDR" },
 ];
+
+// Controle por sessão: no máximo 1 geração de dicas por vez, com 4 s de intervalo.
+const tipState = new Map<string, { lastAt: number; busy: boolean }>();
 
 export async function coachingRoutes(fastify: FastifyInstance): Promise<void> {
   const db = getDb();
@@ -440,6 +444,66 @@ Responda de forma direta, prática e com exemplos reais de diálogo quando relev
     return { transcript: chunkText, tips };
   });
 
+  // ── Transcrição contínua (Deepgram) ─────────────────────────────────────────
+  // GET /coaching/stt-token — token de 30 s para a extensão abrir o WebSocket do
+  // Deepgram direto (a chave fica aqui; o áudio não passa pela VPS).
+  fastify.get("/coaching/stt-token", async (_request, reply) => {
+    if (!config.DEEPGRAM_API_KEY) return reply.code(503).send({ message: "Transcrição contínua não configurada" });
+    const res = await fetch("https://api.deepgram.com/v1/auth/grant", {
+      method:  "POST",
+      headers: { Authorization: `Token ${config.DEEPGRAM_API_KEY}`, "Content-Type": "application/json" },
+      body:    "{}",
+      signal:  AbortSignal.timeout(8_000),
+    }).catch(() => null);
+    if (!res?.ok) return reply.code(502).send({ message: "Falha ao gerar token de transcrição" });
+    const j: any = await res.json();
+    const params = new URLSearchParams({
+      model:           config.DEEPGRAM_MODEL,
+      language:        config.DEEPGRAM_LANGUAGE,
+      smart_format:    "true",
+      punctuate:       "true",
+      interim_results: "false",
+      endpointing:     "400",
+    });
+    return { provider: "deepgram", token: j.access_token, url: `wss://api.deepgram.com/v1/listen?${params}` };
+  });
+
+  // POST /coaching/:sessionId/text — frase já transcrita (final) de um falante.
+  // Grava no transcript e, no máximo a cada 4 s por sessão, gera dicas.
+  fastify.post("/coaching/:sessionId/text", async (request, reply) => {
+    const { id: userId, teamId } = request.user as any;
+    const { sessionId } = request.params as any;
+    const { speaker, text } = z.object({
+      speaker: z.enum(["sdr", "lead"]),
+      text:    z.string().trim().min(1).max(4000),
+    }).parse(request.body);
+
+    const labeled = `${speaker === "sdr" ? "BDR" : "Lead"}: ${text}`;
+    // Concatena no banco (frases das 2 vozes chegam em paralelo).
+    const [session] = await db.update(coachingSessions)
+      .set({ fullTranscript: sql`trim(coalesce(${coachingSessions.fullTranscript}, '') || E'\n' || ${labeled})` })
+      .where(and(eq(coachingSessions.id, sessionId), eq(coachingSessions.userId, userId), eq(coachingSessions.status, "active")))
+      .returning();
+    if (!session) return reply.code(404).send({ message: "Sessão não encontrada ou encerrada" });
+
+    const st = tipState.get(sessionId) ?? { lastAt: 0, busy: false };
+    if (st.busy || Date.now() - st.lastAt < 4_000) return { tips: [] };
+    st.busy = true; tipState.set(sessionId, st);
+    try {
+      const recent = (session.fullTranscript ?? "").split("\n").slice(-8).join("\n");
+      const knowledge = await getTeamKnowledgeContext(teamId);
+      const tips = await generateCoachingTips(recent, session.fullTranscript ?? "", knowledge);
+      if (tips.length) {
+        await db.update(coachingSessions)
+          .set({ tips: sql`(coalesce(${coachingSessions.tips}, '[]'::jsonb) || ${JSON.stringify(tips.map((t) => ({ ...t, at: new Date().toISOString() })))}::jsonb)` })
+          .where(eq(coachingSessions.id, sessionId));
+      }
+      return { tips };
+    } finally {
+      st.busy = false; st.lastAt = Date.now();
+    }
+  });
+
   fastify.post("/coaching/:sessionId/end", async (request, reply) => {
     const { id: userId } = request.user as any;
     const { sessionId } = request.params as any;
@@ -450,6 +514,7 @@ Responda de forma direta, prática e com exemplos reais de diálogo quando relev
       .returning();
 
     if (!session) return reply.code(404).send({ message: "Sessão não encontrada" });
+    tipState.delete(sessionId);
     return { session };
   });
 }

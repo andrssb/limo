@@ -8,7 +8,22 @@
 //
 // Sites autorizados ficam em chrome.storage.local "coach_sites" (lista de hosts).
 
+import { SttStream, type SttToken } from "../lib/stt-stream.js";
+
 const host = location.hostname;
+// Transcrição contínua: uma conexão por voz, abertas quando a ligação começa.
+let stt: Partial<Record<"sdr" | "lead", SttStream>> = {};
+function getSttToken(): Promise<SttToken | null> {
+  // Cada conexão precisa de token novo (vale 30 s só para abrir).
+  return chrome.runtime.sendMessage({ type: "STT_TOKEN" })
+    .then((r: any) => (r?.success && r.data?.token ? (r.data as SttToken) : null))
+    .catch(() => null);
+}
+function sttFor(speaker: "sdr" | "lead"): SttStream {
+  return (stt[speaker] ??= new SttStream(speaker, getSttToken, (sp, text) => {
+    chrome.runtime.sendMessage({ type: "CALL_TAP_TEXT", speaker: sp, text }).catch(() => {});
+  }));
+}
 let enabled = false;
 let root: ShadowRoot | null = null;
 let rec: HTMLElement | null = null;
@@ -40,16 +55,26 @@ window.addEventListener("message", (e) => {
       break;
     case "started":
       hadCall = true;
+      Object.values(stt).forEach((x) => x?.close());
+      stt = {};
       chrome.runtime.sendMessage({ type: "CALL_TAP_STARTED", url: location.href }).catch(() => {});
       showRec();
       break;
+    case "stream":
+      if (m.buf instanceof ArrayBuffer) sttFor(m.speaker).send(m.buf);
+      break;
     case "live":
+      // Com a transcrição contínua valendo, o trecho de 10 s não é mandado
+      // (evita pagar duas vezes). Se ela falhar, volta o modo antigo sozinho.
+      if (stt[m.speaker as "sdr" | "lead"]?.active) break;
       chrome.runtime.sendMessage({ type: "CALL_TAP_LIVE", speaker: m.speaker, b64: m.b64, mimeType: m.mimeType }).catch(() => {});
       break;
     case "part":
       chrome.runtime.sendMessage({ type: "CALL_TAP_PART", speaker: m.speaker, b64: m.b64, mimeType: m.mimeType }).catch(() => {});
       break;
     case "ended":
+      Object.values(stt).forEach((x) => x?.close());
+      stt = {};
       chrome.runtime.sendMessage({ type: "CALL_TAP_ENDED", durationMs: m.durationMs }).catch(() => {});
       hideRec();
       break;

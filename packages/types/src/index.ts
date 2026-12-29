@@ -435,6 +435,7 @@ export type ExtensionMessage =
   | { type: "SAVE_CONTACT";             payload: CreateContactRequest }
   | { type: "GET_AUTH_TOKEN" }
   | { type: "GET_FRESH_TOKEN" }
+  | { type: "STT_TOKEN" }
   | { type: "GENERATE_CONTENT";         payload: GenerateContentRequest }
   | { type: "CALL_STARTED";             payload: { contactId: string } }
   | { type: "CALL_ENDED";               payload: { callId: string; audioBlob?: string } }

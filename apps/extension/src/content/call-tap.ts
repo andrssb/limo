@@ -14,6 +14,7 @@
 //                   { __limoTap: 1, type: "started" }
 //                   { __limoTap: 1, type: "live",  speaker, b64, mimeType }   (trecho avulso, p/ dicas)
 //                   { __limoTap: 1, type: "part",  speaker, b64, mimeType }   (pedaço da gravação inteira)
+//                   { __limoTap: 1, type: "stream", speaker, buf, mimeType } (250 ms, transcrição contínua)
 //                   { __limoTap: 1, type: "ended", durationMs }
 // bridge → página:  { __limoBridge: 1, type: "config", enabled: boolean }
 
@@ -142,9 +143,20 @@
     };
     cycle();
 
+    // Terceira gravação: pedaços de 250 ms para a transcrição contínua (o bridge
+    // manda direto para o Deepgram; se não houver, ele simplesmente ignora).
+    const fast = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32_000 });
+    fast.ondataavailable = async (e) => {
+      if (!e.data.size) return;
+      const buf = await e.data.arrayBuffer();
+      window.postMessage({ __limoTap: 1, type: "stream", speaker, mimeType, buf }, "*", [buf]);
+    };
+    fast.start(250);
+
     recorders.push({
       stop: () => {
         stopped = true;
+        try { fast.state === "recording" && fast.stop(); } catch { /* ignore */ }
         try { live?.state === "recording" && live.stop(); } catch { /* ignore */ }
         try { full.state === "recording" && full.stop(); } catch { /* ignore */ }
       },

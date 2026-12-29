@@ -73,6 +73,13 @@ const envSchema = z.object({
   APOLLO_WEBHOOK_SECRET: z.string().default(""),
   // URL pública da API (para o webhook do Apollo).
   API_PUBLIC_URL: z.string().default("https://api.limoapp.com.br"),
+  // Deepgram — transcrição CONTÍNUA do coach ao vivo (dicas em 2-3 s). A
+  // extensão abre o WebSocket direto no Deepgram com um token de 30 s que a API
+  // emite (a chave nunca sai do servidor e o áudio não passa pela VPS). Sem chave,
+  // o coach continua no modo antigo (trechos de 10 s + Whisper).
+  DEEPGRAM_API_KEY: z.string().default(""),
+  DEEPGRAM_MODEL: z.string().default("nova-3"),
+  DEEPGRAM_LANGUAGE: z.string().default("pt-BR"),
   // Enriquecimento pago plugável. Provedor ativo (default assertiva).
   ENRICHMENT_PROVIDER: z.string().default("assertiva"),
   // Assertiva Localize — OAuth2 client_credentials (Basic auth → bearer token).

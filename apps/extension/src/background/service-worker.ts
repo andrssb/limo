@@ -93,6 +93,11 @@ chrome.runtime.onMessage.addListener(
     }
 
     // ── Ponte de eventos (offscreen → background): ligação pelo VoIP ──────
+    if (message.type === "COACHING_TEXT") {
+      sendCoachingText(message.speaker, message.text).catch(() => {});
+      sendResponse({ ok: true });
+      return true;
+    }
     if (message.type === "VOIP_CALL_EVENT") {
       handleVoipEvent(message.ev).catch(() => {});
       sendResponse({ ok: true });
@@ -142,6 +147,12 @@ async function handleMessage(message: ExtensionMessage): Promise<unknown> {
     case "GET_AUTH_TOKEN": {
       const token = await getStoredToken();
       return { accessToken: token };
+    }
+
+    case "STT_TOKEN": {
+      // Token de 30 s do Deepgram (transcrição contínua). Erro = sem transcrição
+      // contínua; o coach cai sozinho no modo de trechos de 10 s.
+      return apiFetch("/coaching/stt-token");
     }
 
     case "GET_FRESH_TOKEN": {
@@ -465,6 +476,10 @@ async function handleCallTap(message: any, tabId?: number): Promise<void> {
       }
       return;
     }
+    case "CALL_TAP_TEXT": {
+      await sendCoachingText(message.speaker, message.text);
+      return;
+    }
     case "CALL_TAP_PART": {
       const t = tapParts[message.speaker as "sdr" | "lead"];
       if (!t) return;
@@ -542,5 +557,24 @@ async function handleVoipEvent(ev: { event: string; externalId?: string; contact
     await endWidgetCoaching();
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     if (tab?.id) chrome.tabs.sendMessage(tab.id, { type: "VOIP_CALL_ENDED" }, { frameId: 0 }).catch(() => {});
+  }
+}
+
+
+// Frase pronta da transcrição contínua → Limo gera dicas (no máx. a cada 4 s) →
+// balões na aba certa (a da ligação, ou a que o SDR está olhando se for VoIP).
+async function sendCoachingText(speaker: "sdr" | "lead", text: string): Promise<void> {
+  const active = await getActiveCoaching();
+  if (!active?.sessionId || !text) return;
+  const res = (await apiFetch(`/coaching/${active.sessionId}/text`, {
+    method: "POST",
+    body: JSON.stringify({ speaker, text }),
+  }).catch(() => null)) as { tips?: unknown[] } | null;
+  if (!res?.tips?.length) return;
+  if (active.mode === "voip") {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (tab?.id) chrome.tabs.sendMessage(tab.id, { type: "COACHING_TIPS", tips: res.tips, voip: true }, { frameId: 0 }).catch(() => {});
+  } else {
+    chrome.tabs.sendMessage(active.tabId, { type: "COACHING_TIPS", tips: res.tips }).catch(() => {});
   }
 }

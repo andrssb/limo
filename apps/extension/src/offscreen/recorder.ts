@@ -15,7 +15,14 @@
 //                           { type: "COACHING_MIC_ERROR", error }
 //                           { type: "COACHING_FULL_TRACKS", sdrAudioUrl, leadAudioUrl?, durationMs }
 
+import { SttStream, type SttToken } from "../lib/stt-stream.js";
+
 const API_BASE = "https://api.limoapp.com.br/v1";
+
+async function getSttToken(): Promise<SttToken | null> {
+  const r = await chrome.runtime.sendMessage({ type: "STT_TOKEN" }).catch(() => null);
+  return r?.success && r.data?.token ? (r.data as SttToken) : null;
+}
 
 interface Track {
   recorder: MediaRecorder;
@@ -23,6 +30,8 @@ interface Track {
   speaker: "sdr" | "lead";
   mimeType: string;
   chunks: Blob[]; // gravação completa acumulada
+  fast?: MediaRecorder; // pedaços de 250 ms para a transcrição contínua
+  stt?: SttStream;
 }
 
 let micTrack: Track | null = null;
@@ -48,6 +57,9 @@ function makeTrack(stream: MediaStream, speaker: "sdr" | "lead", mimeType: strin
     if (e.data.size === 0) return;
     chunks.push(e.data); // acumula p/ a gravação completa
     if (e.data.size < 500) return;
+    // Com a transcrição contínua valendo, o trecho de 10 s não vai (evita pagar
+    // duas vezes); se ela falhar, volta este modo sozinho.
+    if (stt.active) return;
     // chunk ao vivo (tips em tempo real)
     const buffer = await e.data.arrayBuffer();
     chrome.runtime.sendMessage({
@@ -58,7 +70,14 @@ function makeTrack(stream: MediaStream, speaker: "sdr" | "lead", mimeType: strin
     });
   };
   recorder.start(10000); // chunks de 10s
-  return { recorder, stream, speaker, mimeType, chunks };
+
+  const stt = new SttStream(speaker, getSttToken, (sp, text) => {
+    chrome.runtime.sendMessage({ type: "COACHING_TEXT", speaker: sp, text }).catch(() => {});
+  });
+  const fast = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 32_000 });
+  fast.ondataavailable = async (e) => { if (e.data.size) stt.send(await e.data.arrayBuffer()); };
+  fast.start(250);
+  return { recorder, stream, speaker, mimeType, chunks, fast, stt };
 }
 
 async function startRecording(tabStreamId?: string) {
@@ -96,6 +115,8 @@ async function startRecording(tabStreamId?: string) {
 function stopTrack(track: Track | null): Promise<Track | null> {
   return new Promise((resolve) => {
     if (!track) return resolve(null);
+    try { track.fast?.state === "recording" && track.fast.stop(); } catch { /* ignore */ }
+    track.stt?.close();
     track.recorder.onstop = () => resolve(track);
     try {
       if (track.recorder.state !== "inactive") track.recorder.stop();
