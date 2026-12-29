@@ -21,7 +21,7 @@ declare global {
   interface Window { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void }
 }
 
-// A tag do Google (G-CBPH2ZJ0R8) já vem do index.html em todas as páginas.
+// A tag do Google (GTM-TZMG8FL5) já vem do index.html em todas as páginas.
 // Aqui só se acrescenta o destino do Ads, quando o AW- estiver configurado.
 function loadGtag() {
   if (!GADS_ID) return;
@@ -108,7 +108,7 @@ export default function Demo() {
       const result = { calendlyUrl: data.calendlyUrl || undefined };
       setDone(result);
       navigate(`/demo/obrigado${window.location.search}`, { state: result });
-      if (window.gtag) window.gtag("event", "page_view", { page_location: window.location.href, page_title: "Limo | Demonstração pedida" });
+      // O page_view de /demo/obrigado sai sozinho: o container acompanha a troca de rota.
     } catch {
       setError("Erro de conexão. Verifique sua internet e tente de novo.");
     } finally {
