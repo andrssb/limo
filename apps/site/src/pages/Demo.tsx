@@ -13,7 +13,7 @@ const API = import.meta.env.VITE_API_URL || "https://api.limoapp.com.br/v1";
 const GADS_ID    = import.meta.env.VITE_GADS_ID || "";
 const GADS_LABEL = import.meta.env.VITE_GADS_LABEL || "";
 
-// Mesmo número do botão de WhatsApp do site (Home.tsx).
+// WhatsApp do Luís (número de exemplo).
 const WHATSAPP_NUMERO = "5500000000000";
 
 declare global {
