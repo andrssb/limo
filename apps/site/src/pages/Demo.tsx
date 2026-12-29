@@ -20,8 +20,11 @@ declare global {
   interface Window { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void }
 }
 
+// A tag do Google (G-CBPH2ZJ0R8) já vem do index.html em todas as páginas.
+// Aqui só se acrescenta o destino do Ads, quando o AW- estiver configurado.
 function loadGtag() {
-  if (!GADS_ID || window.gtag) return;
+  if (!GADS_ID) return;
+  if (window.gtag) { window.gtag("config", GADS_ID); return; }
   const s = document.createElement("script");
   s.async = true;
   s.src = `https://www.googletagmanager.com/gtag/js?id=${GADS_ID}`;
@@ -90,6 +93,8 @@ export default function Demo() {
         setError("Não foi possível enviar. Confira o e-mail e tente de novo.");
         return;
       }
+      // Evento padrão de lead: vira conversão no Google mesmo antes do AW-.
+      if (window.gtag) window.gtag("event", "generate_lead", { form: "demo" });
       if (GADS_ID && GADS_LABEL && window.gtag) {
         window.gtag("event", "conversion", { send_to: `${GADS_ID}/${GADS_LABEL}` });
       }
