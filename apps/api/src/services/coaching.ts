@@ -107,6 +107,68 @@ GESTÃO DE OBJEÇÕES (sempre use):
 // Export SPIN_AIDA for use in prompt
 export { SPIN_AIDA };
 
+// Regras de técnica que o coach cobra do BDR durante a ligação. Vêm do que o
+// time ensinou ao SDR de voz (escuta ativa, não atropelar, dúvida != objeção,
+// contexto antes do SPIN) mais espelhamento e rotulagem.
+const TECHNIQUE_RULES = `
+=== TÉCNICAS QUE O COACH COBRA DO BDR ===
+1. ESCUTA ATIVA: o lead deve falar mais que o BDR na descoberta. BDR falando demais = pedir uma pergunta aberta e silêncio.
+2. ESPELHAMENTO: depois de uma fala importante do lead (dor, número, prazo, nome de ferramenta), o BDR repete as 2-3 últimas palavras do lead em tom de pergunta ("...demora pra responder?") e espera.
+3. ROTULAGEM: nomear a emoção ou a situação do lead ("Parece que isso tem tomado bastante tempo do time.") antes de propor algo.
+4. UMA PERGUNTA POR VEZ: nada de emendar duas ou três perguntas na mesma fala.
+5. PERGUNTA ABERTA na descoberta (como, o que, quanto, quando); pergunta fechada só para confirmar.
+6. CONTEXTO ANTES DO SPIN: antes de perguntar sobre a operação, dizer o motivo da ligação e pedir permissão ("Posso te fazer duas perguntas rápidas pra ver se faz sentido?").
+7. DÚVIDA NÃO É OBJEÇÃO: se o lead perguntou algo, responder direto e curto; não devolver outra pergunta.
+8. NÃO OFERECER ANTES DA DOR: só apresentar a solução depois de o lead dizer um problema com as palavras dele, e usar essas palavras na explicação.
+9. IMPLICAÇÃO: ao ouvir uma dor, aprofundar uma vez ("E quando isso acontece, o que vocês perdem?") antes de seguir.
+10. PRÓXIMO PASSO CLARO: terminar com data e horário fechados, não com "te mando um material".
+`;
+
+// Sinais medidos no texto (sem IA) para o coach apontar desvios de técnica com
+// base em fato, não em impressão.
+export function analyzeTechnique(fullTranscript: string): string {
+  const lines = fullTranscript.split("\n").map((l) => l.trim()).filter(Boolean)
+    .map((l) => {
+      const m = l.match(/^(BDR|Lead):\s*(.*)$/i);
+      return m ? { who: m[1]!.toLowerCase() === "bdr" ? "bdr" : "lead", text: m[2]! } : null;
+    })
+    .filter((x): x is { who: "bdr" | "lead"; text: string } => Boolean(x));
+  if (lines.length < 3) return "";
+
+  const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
+  const recent = lines.slice(-14);
+  const bdrWords = recent.filter((l) => l.who === "bdr").reduce((a, l) => a + words(l.text), 0);
+  const leadWords = recent.filter((l) => l.who === "lead").reduce((a, l) => a + words(l.text), 0);
+  const share = bdrWords + leadWords > 0 ? Math.round((bdrWords / (bdrWords + leadWords)) * 100) : 0;
+
+  // Maior fala seguida do BDR (linhas consecutivas somadas) no trecho recente.
+  let run = 0, longest = 0;
+  for (const l of recent) { if (l.who === "bdr") { run += words(l.text); longest = Math.max(longest, run); } else run = 0; }
+
+  const lastBdr = [...recent].reverse().find((l) => l.who === "bdr");
+  const multiQuestion = lastBdr ? (lastBdr.text.match(/\?/g) ?? []).length >= 2 : false;
+
+  // Espelhamento: a fala do BDR logo após a última fala do lead repete palavras dele?
+  let mirrored: boolean | null = null;
+  for (let i = recent.length - 2; i >= 0; i--) {
+    if (recent[i]!.who === "lead" && recent[i + 1]!.who === "bdr") {
+      const tail = recent[i]!.text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").split(/\s+/).filter((w) => w.length > 3).slice(-4);
+      const reply = recent[i + 1]!.text.toLowerCase();
+      mirrored = tail.length > 0 && tail.filter((w) => reply.includes(w)).length >= 1;
+      break;
+    }
+  }
+
+  const out = [
+    `- BDR falou ${share}% das palavras nos últimos turnos${share >= 65 ? " (ALTO: falta escuta)" : ""}.`,
+    `- Maior fala seguida do BDR: ${longest} palavras${longest >= 60 ? " (MONÓLOGO)" : ""}.`,
+    multiQuestion ? "- Última fala do BDR emendou mais de uma pergunta." : "",
+    mirrored === false ? "- O BDR não espelhou a última fala do lead." : "",
+    `- Total de turnos até agora: ${lines.length}.`,
+  ].filter(Boolean);
+  return out.join("\n");
+}
+
 export async function generateCoachingTips(
   recentTranscript: string,
   fullTranscript: string,
@@ -118,7 +180,12 @@ export async function generateCoachingTips(
 
 ${SPIN_AIDA}
 
+${TECHNIQUE_RULES}
+
 ${teamKnowledge}
+
+=== SINAIS MEDIDOS NA LIGAÇÃO (fatos, não opinião) ===
+${analyzeTechnique(fullTranscript) || "Ligação no começo, poucos dados."}
 
 === HISTÓRICO COMPLETO DA LIGAÇÃO ===
 ${fullTranscript.slice(-3000)}
@@ -133,6 +200,9 @@ REGRAS PARA AS SUGESTÕES:
 4. Use linguagem DIRETA — o BDR vai ler e agir em segundos
 5. Se o lead mencionou uma dor ou desafio, use a proposta de valor e diferenciais do produto para conectar
 6. Se houver objeção de preço/tempo/concorrente → responda com o diferencial específico do produto
+
+7. Se um SINAL MEDIDO mostrar desvio de técnica (falando demais, monólogo, perguntas emendadas, sem espelhamento após dor), UMA das dicas deve ser de técnica, curta e direta ao BDR, no estilo "Você está falando mais que o lead: faça uma pergunta aberta e espere." ou "Espelhe: repita 'demora pra responder?' e fique em silêncio."
+8. Dica nova só se for diferente das anteriores e útil AGORA; na dúvida, devolva menos dicas.
 
 PRIORIDADE DE ANÁLISE:
 - Objeção detectada → técnica de contorno COM argumento específico do produto
