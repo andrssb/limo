@@ -176,6 +176,12 @@ function searchName(c: CompanyProfile): string {
   return titleCase(out.join(" ") || c.legal_name);
 }
 
+// Espera no máximo `ms`; se estourar, devolve `fallback` e deixa a promessa
+// terminar por trás (o resultado fica no cache para a próxima abertura).
+function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([p, new Promise<T>((r) => setTimeout(() => r(fallback), ms))]);
+}
+
 export async function getCompanyPeople(c: CompanyProfile): Promise<CompanyPeopleResult> {
   let domain  = c.domain;
   let website = c.website;
@@ -191,8 +197,8 @@ export async function getCompanyPeople(c: CompanyProfile): Promise<CompanyPeople
   // 1) Site e página da empresa no LinkedIn em paralelo. O nome da página do
   //    LinkedIn é o nome que os funcionários usam no perfil.
   const [site, page] = await Promise.all([
-    domain ? Promise.resolve(null) : findOfficialSite(c.legal_name, { city: c.city, state: c.state, cnpj: c.cnpj }).catch(() => null),
-    findCompanyLinkedinPage(c.legal_name, c.trade_name ?? undefined).catch(() => null),
+    domain ? Promise.resolve(null) : within(findOfficialSite(c.legal_name, { city: c.city, state: c.state, cnpj: c.cnpj }).catch(() => null), 8_000, null),
+    within(findCompanyLinkedinPage(c.legal_name, c.trade_name ?? undefined).catch(() => null), 8_000, null),
   ]);
   // O cache do buscador de site pode guardar um diretório (ex.: Jusbrasil) de
   // antes do filtro: confere de novo aqui.
@@ -210,7 +216,7 @@ export async function getCompanyPeople(c: CompanyProfile): Promise<CompanyPeople
     ...ROLE_QUERIES.map((q) => findLeadersViaSerp(brand, q.roles, undefined, q.num).catch(() => [])),
     ...names.slice(1).map((n) => findLeadersViaSerp(n, [], undefined, 10).catch(() => [])),
   ]);
-  const siteScan = await sitePromise;
+  const siteScan = await within(sitePromise, 6_000, null);
   const linkedinCompany = page?.url ?? null;
 
   const seen = new Set<string>();

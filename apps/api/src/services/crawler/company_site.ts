@@ -84,7 +84,7 @@ async function fetchTextScrapfly(url: string): Promise<string | null> {
     const api =
       `https://api.scrapfly.io/scrape?key=${config.SCRAPFLY_API_KEY}` +
       `&url=${encodeURIComponent(url)}&render_js=true&country=br&asp=true`;
-    const res = await fetch(api, { signal: AbortSignal.timeout(45_000) });
+    const res = await fetch(api, { signal: AbortSignal.timeout(20_000) });
     if (!res.ok) return null;
     const j: any = await res.json();
     const html = j?.result?.content;
@@ -147,22 +147,33 @@ export async function scanSite(domain: string): Promise<SiteFindings> {
   let pagesFetched = 0;
   let scrapflyUsed = 0;
 
-  for (const path of CANDIDATE_PATHS) {
-    if (pagesFetched >= MAX_PAGES) break;
+  // 1) Busca as páginas em paralelo (lotes de 6), em vez de uma por uma: antes, um
+  //    site lento somava 16 x 8 s + Scrapfly e a ficha levava até 50 s.
+  const pages: { url: string; text: string }[] = [];
+  for (let i = 0; i < CANDIDATE_PATHS.length && pages.length < MAX_PAGES; i += 6) {
+    const chunk = CANDIDATE_PATHS.slice(i, i + 6).map((path) => `https://${host}${path}`);
+    const texts = await Promise.all(chunk.map((url) => fetchTextRaw(url)));
+    // Cascata: cru primeiro; o que volta magro (SPA) escala pro Scrapfly, com teto, em paralelo.
+    const thin = chunk
+      .map((url, k) => ({ url, k }))
+      .filter(({ k }) => !texts[k] || texts[k]!.length < SPA_THIN_THRESHOLD)
+      .slice(0, Math.max(0, MAX_SCRAPFLY_PER_SITE - scrapflyUsed));
+    const rendered = await Promise.all(thin.map(({ url }) => fetchTextScrapfly(url)));
+    thin.forEach(({ k }, j) => {
+      const r = rendered[j];
+      if (r && r.length > (texts[k]?.length ?? 0)) { scrapflyUsed++; texts[k] = r; }
+    });
+    chunk.forEach((url, k) => {
+      const t = texts[k];
+      if (t && t.length >= 80 && pages.length < MAX_PAGES) pages.push({ url, text: t });
+    });
+  }
+  pagesFetched = pages.length;
 
-    const url = `https://${host}${path}`;
-    // Cascata: cru primeiro; se volta magro (SPA), escala pro Scrapfly (com teto).
-    let text = await fetchTextRaw(url);
-    if ((!text || text.length < SPA_THIN_THRESHOLD) && scrapflyUsed < MAX_SCRAPFLY_PER_SITE) {
-      const rendered = await fetchTextScrapfly(url);
-      if (rendered && rendered.length > (text?.length ?? 0)) {
-        scrapflyUsed++;
-        text = rendered;
-      }
-    }
-    if (!text || text.length < 80) continue;
-    pagesFetched++;
+  // 2) Extração de pessoas das páginas escolhidas, também em paralelo.
+  const extracted = await Promise.all(pages.map((pg) => extractPeopleFromText(pg.text).catch(() => [])));
 
+  pages.forEach(({ url, text }, idx) => {
     // Raw signals — cheap regex, no LLM
     for (const m of text.matchAll(LINKEDIN_IN_RE)) {
       linkedinSet.add(m[0].toLowerCase().replace(/\/+$/, ""));
@@ -177,8 +188,7 @@ export async function scanSite(domain: string): Promise<SiteFindings> {
       }
     }
 
-    const persons = await extractPeopleFromText(text);
-    for (const p of persons) {
+    for (const p of extracted[idx] ?? []) {
       const name = (p.name ?? "").trim();
       const role = (p.role ?? "").trim();
       if (!name || !role) continue;
@@ -199,7 +209,7 @@ export async function scanSite(domain: string): Promise<SiteFindings> {
         snippet:   snippetAround(text, name),
       });
     }
-  }
+  });
 
   const findings: SiteFindings = {
     people,
