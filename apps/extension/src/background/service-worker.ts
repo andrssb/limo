@@ -98,6 +98,13 @@ chrome.runtime.onMessage.addListener(
       sendResponse({ ok: true });
       return true;
     }
+    // "Parar" na etiqueta do VoIP ou no painel lateral.
+    if (message.type === "COACH_STOP") {
+      stopCoachByUser()
+        .then(() => sendResponse({ ok: true }))
+        .catch(() => sendResponse({ ok: false }));
+      return true;
+    }
     if (message.type === "VOIP_CALL_EVENT") {
       handleVoipEvent(message.ev).catch(() => {});
       sendResponse({ ok: true });
@@ -289,6 +296,13 @@ interface ActiveCoaching {
   mode?: "widget" | "tap" | "voip";
   externalId?: string;
   provider?: string;
+  stopped?: boolean; // parado: a sessão só espera a gravação subir
+}
+
+// A sessão ainda está ouvindo? Dica que chega depois do "Parar" não aparece.
+async function stillListening(sessionId: string): Promise<boolean> {
+  const now = await getActiveCoaching();
+  return now?.sessionId === sessionId && !now.stopped;
 }
 
 async function getActiveCoaching(): Promise<ActiveCoaching | null> {
@@ -348,6 +362,7 @@ async function finalizeIngest(message: {
   await chrome.storage.local.remove(["coaching_session"]);
 
   const { sdrAudioUrl, leadAudioUrl, durationMs } = message;
+  if (!sdrAudioUrl && !leadAudioUrl) return;
   const durationSeconds = durationMs ? Math.round(durationMs / 1000) : undefined;
 
   // 2 trilhas → diarização real; 1 só (fallback mic-only) → áudio único.
@@ -374,7 +389,7 @@ async function finalizeIngest(message: {
 
 async function handleAudioChunk(message: { speaker: "sdr" | "lead"; data: number[]; mimeType: string }): Promise<void> {
   const active = await getActiveCoaching();
-  if (!active?.sessionId) return;
+  if (!active?.sessionId || active.stopped) return;
 
   const base64 = arrayToBase64(message.data);
   const res = (await apiFetch(`/coaching/${active.sessionId}/chunk`, {
@@ -382,7 +397,7 @@ async function handleAudioChunk(message: { speaker: "sdr" | "lead"; data: number
     body: JSON.stringify({ audio: base64, mimeType: message.mimeType, speaker: message.speaker }),
   }).catch(() => null)) as { tips?: unknown[]; skipped?: boolean } | null;
 
-  if (res && !res.skipped && res.tips?.length) {
+  if (res && !res.skipped && res.tips?.length && await stillListening(active.sessionId)) {
     if (active.mode === "voip") {
       // Ligação pelo VoIP: as dicas vão para a aba que o SDR está olhando agora.
       const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -452,7 +467,20 @@ function b64ToBytes(b64: string): Uint8Array {
   return out;
 }
 
+// Início em andamento: parar logo no começo espera a sessão existir para fechá-la.
+let tapStarting: Promise<unknown> = Promise.resolve();
+
 async function handleCallTap(message: any, tabId?: number): Promise<void> {
+  if (message.type === "CALL_TAP_STARTED") {
+    const p = handleCallTapEvent(message, tabId);
+    tapStarting = p.catch(() => {});
+    return p;
+  }
+  if (message.type === "CALL_TAP_ENDED") await tapStarting;
+  return handleCallTapEvent(message, tabId);
+}
+
+async function handleCallTapEvent(message: any, tabId?: number): Promise<void> {
   switch (message.type) {
     case "CALL_TAP_STARTED": {
       if (!tabId) return;
@@ -490,6 +518,7 @@ async function handleCallTap(message: any, tabId?: number): Promise<void> {
     case "CALL_TAP_ENDED": {
       const active = await getActiveCoaching();
       if (active?.sessionId) {
+        await chrome.storage.local.set({ coaching_session: { ...active, stopped: true } });
         await apiFetch(`/coaching/${active.sessionId}/end`, { method: "POST", body: "{}" }).catch(() => {});
       }
       const upload = async (speaker: "sdr" | "lead") => {
@@ -533,10 +562,44 @@ chrome.storage.onChanged.addListener((ch) => { if (ch.accessToken?.newValue) ens
 chrome.alarms?.create("limo-live", { periodInMinutes: 1 });
 chrome.alarms?.onAlarm.addListener((a) => { if (a.name === "limo-live") ensureLiveListener(); });
 
+// O SDR parou o coach numa ligação do VoIP. Os avisos repetidos da mesma ligação
+// (call_answered depois de call_started) não podem religar o microfone.
+const VOIP_STOP_MAX_MS = 2 * 60 * 60_000;
+
+async function stoppedByUser(externalId?: string): Promise<boolean> {
+  const { voip_stopped } = await chrome.storage.local.get(["voip_stopped"]);
+  if (!voip_stopped) return false;
+  const otherCall = externalId && voip_stopped.externalId && externalId !== voip_stopped.externalId;
+  if (!otherCall && Date.now() - voip_stopped.at < VOIP_STOP_MAX_MS) return true;
+  await chrome.storage.local.remove(["voip_stopped"]);
+  return false;
+}
+
+async function stopVoipCoach(active: ActiveCoaching): Promise<void> {
+  await chrome.storage.local.set({ coaching_session: { ...active, stopped: true } });
+  // A etiqueta pode ter aparecido em mais de uma aba.
+  const tabs = await chrome.tabs.query({});
+  for (const t of tabs) if (t.id) chrome.tabs.sendMessage(t.id, { type: "VOIP_CALL_ENDED" }, { frameId: 0 }).catch(() => {});
+  chrome.runtime.sendMessage({ type: "COACHING_STOP_RECORDING" }).catch(() => {});
+  await apiFetch(`/coaching/${active.sessionId}/end`, { method: "POST", body: "{}" }).catch(() => {});
+}
+
+async function stopCoachByUser(): Promise<void> {
+  const active = await getActiveCoaching();
+  if (!active || active.stopped) return;
+  if (active.mode === "voip") {
+    await chrome.storage.local.set({ voip_stopped: { externalId: active.externalId ?? null, at: Date.now() } });
+    await stopVoipCoach(active);
+  } else if (active.mode === "tap") {
+    await chrome.tabs.sendMessage(active.tabId, { type: "COACH_STOP_TAP" }).catch(() => {});
+  }
+}
+
 async function handleVoipEvent(ev: { event: string; externalId?: string; contactPhone?: string; provider?: string }): Promise<void> {
   const active = await getActiveCoaching();
 
   if (ev.event === "call_started" || ev.event === "call_answered") {
+    if (await stoppedByUser(ev.externalId)) return;
     if (active) return; // já tem coach rodando (ligação no navegador ou aviso repetido)
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     const { sessionId } = (await apiFetch("/coaching/start", { method: "POST", body: "{}" })) as { sessionId: string };
@@ -551,12 +614,10 @@ async function handleVoipEvent(ev: { event: string; externalId?: string; contact
   }
 
   if (ev.event === "call_ended") {
+    if (await stoppedByUser(ev.externalId)) { await chrome.storage.local.remove(["voip_stopped"]); return; }
     if (active?.mode !== "voip") return;
     if (ev.externalId && active.externalId && ev.externalId !== active.externalId) return;
-    chrome.runtime.sendMessage({ type: "COACHING_STOP_RECORDING" }).catch(() => {});
-    await endWidgetCoaching();
-    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    if (tab?.id) chrome.tabs.sendMessage(tab.id, { type: "VOIP_CALL_ENDED" }, { frameId: 0 }).catch(() => {});
+    await stopVoipCoach(active);
   }
 }
 
@@ -565,12 +626,12 @@ async function handleVoipEvent(ev: { event: string; externalId?: string; contact
 // balões na aba certa (a da ligação, ou a que o SDR está olhando se for VoIP).
 async function sendCoachingText(speaker: "sdr" | "lead", text: string): Promise<void> {
   const active = await getActiveCoaching();
-  if (!active?.sessionId || !text) return;
+  if (!active?.sessionId || active.stopped || !text) return;
   const res = (await apiFetch(`/coaching/${active.sessionId}/text`, {
     method: "POST",
     body: JSON.stringify({ speaker, text }),
   }).catch(() => null)) as { tips?: unknown[] } | null;
-  if (!res?.tips?.length) return;
+  if (!res?.tips?.length || !(await stillListening(active.sessionId))) return;
   if (active.mode === "voip") {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     if (tab?.id) chrome.tabs.sendMessage(tab.id, { type: "COACHING_TIPS", tips: res.tips, voip: true }, { frameId: 0 }).catch(() => {});

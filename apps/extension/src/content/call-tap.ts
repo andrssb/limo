@@ -17,6 +17,7 @@
 //                   { __limoTap: 1, type: "stream", speaker, buf, mimeType } (250 ms, transcrição contínua)
 //                   { __limoTap: 1, type: "ended", durationMs }
 // bridge → página:  { __limoBridge: 1, type: "config", enabled: boolean }
+//                   { __limoBridge: 1, type: "stop" }   (o SDR parou o coach nesta ligação)
 
 (() => {
   const w = window as any;
@@ -27,6 +28,10 @@
   const END_GRACE_MS = 4_000;
 
   let enabled = false;
+  // O SDR parou o coach nesta ligação: não religa nem pergunta até ela acabar.
+  let stopped = false;
+  // O site foi desativado no meio da ligação: só não pergunta de novo nela.
+  let quiet = false;
   let localStream: MediaStream | null = null;
   const remoteTracks = new Set<MediaStreamTrack>();
   const peers = new Set<RTCPeerConnection>();
@@ -42,8 +47,10 @@
     if (e.source !== window || !e.data?.__limoBridge) return;
     if (e.data.type === "config") {
       enabled = !!e.data.enabled;
-      if (enabled && !inCall && callLooksLive()) startCall();
+      if (enabled && !inCall && !stopped && callLooksLive()) startCall();
+      if (!enabled && inCall) { quiet = true; endCall(); scheduleEndCheck(); }
     }
+    if (e.data.type === "stop" && inCall) { stopped = true; endCall(); scheduleEndCheck(); }
   });
 
   // ── Hooks ────────────────────────────────────────────────────────────────
@@ -96,15 +103,19 @@
   }
 
   function maybeStart() {
-    if (inCall || !callLooksLive()) return;
-    if (!enabled) { post({ type: "detected" }); return; }
+    if (inCall || stopped || !callLooksLive()) return;
+    if (!enabled) { if (!quiet) post({ type: "detected" }); return; }
     startCall();
   }
 
   function scheduleEndCheck() {
-    if (!inCall) return;
+    if (!inCall && !stopped && !quiet) return;
     if (endTimer) clearTimeout(endTimer);
-    endTimer = setTimeout(() => { if (!callLooksLive()) endCall(); }, END_GRACE_MS);
+    endTimer = setTimeout(() => {
+      if (callLooksLive()) return;
+      endCall();
+      stopped = false; quiet = false; // a próxima ligação começa do zero
+    }, END_GRACE_MS);
   }
 
   function pickMime(): string {

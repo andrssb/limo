@@ -38,6 +38,7 @@ let micTrack: Track | null = null;
 let tabTrack: Track | null = null;
 let audioCtx: AudioContext | null = null;
 let startedAt = 0;
+let run = 0; // muda a cada início/parada: um início lento não grava depois do "Parar"
 
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg.type === "COACHING_START_RECORDING") startRecording(msg.tabStreamId);
@@ -83,9 +84,11 @@ function makeTrack(stream: MediaStream, speaker: "sdr" | "lead", mimeType: strin
 async function startRecording(tabStreamId?: string) {
   const mimeType = pickMime();
   startedAt = Date.now();
+  const mine = ++run;
   try {
     // ── SDR: microfone ──────────────────────────────────────────────────────
     const micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    if (mine !== run) { micStream.getTracks().forEach((t) => t.stop()); return; }
     micTrack = makeTrack(micStream, "sdr", mimeType);
 
     // ── Lead: áudio da aba (se o background mandou um streamId) ──────────────
@@ -95,6 +98,7 @@ async function startRecording(tabStreamId?: string) {
           mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: tabStreamId },
         },
       } as any);
+      if (mine !== run) { tabStream.getTracks().forEach((t) => t.stop()); return; }
 
       // tabCapture silencia a aba por padrão — repassamos o áudio de volta pros
       // alto-falantes pra que o usuário continue ouvindo a chamada normalmente.
@@ -106,7 +110,8 @@ async function startRecording(tabStreamId?: string) {
 
     chrome.runtime.sendMessage({ type: "COACHING_RECORDING_STARTED" });
   } catch (err: any) {
-    await stopRecording();
+    if (mine !== run) return;
+    await stopRecording(false);
     chrome.runtime.sendMessage({ type: "COACHING_MIC_ERROR", error: err?.message ?? String(err) });
   }
 }
@@ -127,7 +132,8 @@ function stopTrack(track: Track | null): Promise<Track | null> {
   });
 }
 
-async function stopRecording() {
+async function stopRecording(notify = true) {
+  run++;
   const durationMs = startedAt ? Date.now() - startedAt : 0;
 
   const [sdr, lead] = await Promise.all([stopTrack(micTrack), stopTrack(tabTrack)]);
@@ -139,16 +145,21 @@ async function stopRecording() {
   micTrack = null; tabTrack = null; audioCtx = null; startedAt = 0;
 
   // Sobe as gravações completas e avisa o background pra criar a call pós-call.
-  await uploadFullTracks(sdr, lead, durationMs);
+  await uploadFullTracks(sdr, lead, durationMs, notify);
 }
 
-async function uploadFullTracks(sdr: Track | null, lead: Track | null, durationMs: number) {
+async function uploadFullTracks(sdr: Track | null, lead: Track | null, durationMs: number, notify: boolean) {
+  let sdrAudioUrl: string | null = null;
+  let leadAudioUrl: string | null = null;
   try {
-    const sdrAudioUrl = sdr && sdr.chunks.length ? await uploadTrack(sdr) : null;
-    const leadAudioUrl = lead && lead.chunks.length ? await uploadTrack(lead) : null;
-    if (!sdrAudioUrl && !leadAudioUrl) return;
-    chrome.runtime.sendMessage({ type: "COACHING_FULL_TRACKS", sdrAudioUrl, leadAudioUrl, durationMs });
+    sdrAudioUrl = sdr && sdr.chunks.length ? await uploadTrack(sdr) : null;
+    leadAudioUrl = lead && lead.chunks.length ? await uploadTrack(lead) : null;
   } catch { /* upload best-effort: a sessão ao vivo já foi entregue */ }
+  // Avisa mesmo sem gravação: o background precisa soltar a sessão, senão a
+  // próxima ligação do VoIP não liga o coach.
+  if (sdrAudioUrl || leadAudioUrl || (notify && durationMs)) {
+    chrome.runtime.sendMessage({ type: "COACHING_FULL_TRACKS", sdrAudioUrl, leadAudioUrl, durationMs });
+  }
 }
 
 async function uploadTrack(track: Track): Promise<string | null> {

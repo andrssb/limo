@@ -4,7 +4,8 @@
 // background, que fala com o Limo. Mostra na tela:
 //   • na 1ª ligação num site novo: "Ligação detectada. Ativar o coach neste site?"
 //   • durante a ligação: um botão vermelho pulsando (o coach está ouvindo) e, ao
-//     lado, balões curtos com as orientações, que somem sozinhos.
+//     lado, balões curtos com as orientações, que somem sozinhos. O botão tem
+//     "Parar" (só esta ligação) e "Desativar neste site" (as próximas também).
 //
 // Sites autorizados ficam em chrome.storage.local "coach_sites" (lista de hosts).
 
@@ -32,6 +33,7 @@ let prompt: HTMLElement | null = null;
 // O discador pode estar num iframe do CRM: só o frame onde a ligação aconteceu
 // mostra os balões (as dicas chegam para todos os frames da aba).
 let hadCall = false;
+let stopped = false; // o SDR parou: dicas que ainda chegarem são ignoradas
 
 const toPage = (msg: Record<string, unknown>) => window.postMessage({ __limoBridge: 1, ...msg }, "*");
 
@@ -39,6 +41,7 @@ async function loadEnabled() {
   const { coach_sites, accessToken } = await chrome.storage.local.get(["coach_sites", "accessToken"]);
   // Sem login no Limo o coach não liga (o áudio não teria para onde ir).
   enabled = !!accessToken && Array.isArray(coach_sites) && coach_sites.includes(host);
+  if (!enabled && hadCall) stopped = true; // desativado (ou saiu da conta) no meio da ligação
   toPage({ type: "config", enabled });
 }
 
@@ -55,10 +58,11 @@ window.addEventListener("message", (e) => {
       break;
     case "started":
       hadCall = true;
+      stopped = false;
       Object.values(stt).forEach((x) => x?.close());
       stt = {};
       chrome.runtime.sendMessage({ type: "CALL_TAP_STARTED", url: location.href }).catch(() => {});
-      showRec();
+      showRec("Coach ouvindo", "tap");
       break;
     case "stream":
       if (m.buf instanceof ArrayBuffer) sttFor(m.speaker).send(m.buf);
@@ -85,10 +89,11 @@ chrome.runtime.onMessage.addListener((msg) => {
   const top = window.top === window;
   if (msg?.type === "COACHING_TIPS" && Array.isArray(msg.tips)) {
     // Ligação pelo VoIP (fora do navegador): mostra na aba que o SDR está olhando.
-    if (msg.voip && top) { showRec("Coach ouvindo (VoIP)"); msg.tips.forEach(showTip); }
-    else if (hadCall) msg.tips.forEach(showTip);
+    if (msg.voip) { if (top) { showRec("Coach ouvindo (VoIP)", "voip"); msg.tips.forEach(showTip); } }
+    else if (hadCall && !stopped) msg.tips.forEach(showTip);
   }
-  if (msg?.type === "VOIP_CALL_STARTED" && top) showRec("Coach ouvindo (VoIP)");
+  if (msg?.type === "COACH_STOP_TAP") stopTap(); // "Parar" clicado no painel lateral
+  if (msg?.type === "VOIP_CALL_STARTED" && top) showRec("Coach ouvindo (VoIP)", "voip");
   if (msg?.type === "VOIP_CALL_ENDED" && top) hideRec();
 });
 
@@ -110,6 +115,8 @@ function ensureRoot(): ShadowRoot {
       .bubble b{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280;margin-bottom:2px}
       .rec{display:flex;align-items:center;gap:6px;background:#111827;color:#fff;border-radius:999px;padding:6px 10px 6px 8px;
         font-size:11px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+      .rec button{padding:3px 8px;font-size:11px;border-radius:999px;background:#374151;color:#fff}
+      .rec button.stop{background:#ef4444}
       .dot{width:10px;height:10px;border-radius:50%;background:#ef4444;animation:pulse 1.4s infinite}
       .prompt{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px;width:250px;font-size:12px;color:#111827;
         box-shadow:0 6px 18px rgba(0,0,0,.15)}
@@ -144,14 +151,37 @@ function showPrompt() {
   });
 }
 
-function showRec(label = "Coach ouvindo") {
+// Para só nesta ligação. O que já foi gravado até aqui segue para a análise.
+function stopTap() {
+  if (!hadCall || stopped) return;
+  stopped = true;
+  toPage({ type: "stop" });
+  hideRec();
+}
+
+async function disableSite() {
+  const { coach_sites } = await chrome.storage.local.get(["coach_sites"]);
+  const list = Array.isArray(coach_sites) ? coach_sites : [];
+  stopTap();
+  // O storage.onChanged avisa todas as abas e frames deste site.
+  await chrome.storage.local.set({ coach_sites: list.filter((h) => h !== host) });
+  showTip({ label: "Coach desativado", content: "O coach não liga mais sozinho neste site. Na próxima ligação, o Limo pergunta antes." });
+}
+
+function showRec(label: string, mode: "tap" | "voip") {
   const r = ensureRoot();
   if (rec) return;
   rec = document.createElement("div");
   rec.className = "rec";
   rec.title = "O coach do Limo está acompanhando esta ligação";
-  rec.innerHTML = `<span class="dot"></span><span class="lbl"></span>`;
+  rec.innerHTML = `<span class="dot"></span><span class="lbl"></span><button class="stop">Parar</button>${mode === "tap" ? `<button class="off">Desativar neste site</button>` : ""}`;
   rec.querySelector(".lbl")!.textContent = label;
+  rec.querySelector(".stop")!.addEventListener("click", () => {
+    if (mode === "tap") { stopTap(); return; }
+    chrome.runtime.sendMessage({ type: "COACH_STOP" }).catch(() => {});
+    hideRec();
+  });
+  rec.querySelector(".off")?.addEventListener("click", () => { disableSite().catch(() => {}); });
   r.querySelector(".wrap")!.appendChild(rec);
 }
 

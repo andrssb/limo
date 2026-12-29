@@ -5,6 +5,7 @@ import { openInLimo } from "../lib/api.js";
 import { LoginView } from "./views/LoginView.js";
 import { PageView } from "./views/PageView.js";
 import { SearchView } from "./views/SearchView.js";
+import { CoachBar } from "./components/CoachBar.js";
 import { track } from "../lib/telemetry.js";
 
 function vanityOf(url?: string | null): string | undefined {
@@ -127,6 +128,7 @@ export function App() {
   return (
     <div className="app">
       <Header />
+      <CoachBar />
       <div className="tabs" style={{ background: "#fff", borderBottom: "1px solid var(--border)" }}>
         <button className={`tab ${tab === "page" ? "on" : ""}`} onClick={() => setTab("page")}><Compass size={13} /> Nesta página</button>
         <button className={`tab ${tab === "search" ? "on" : ""}`} onClick={() => setTab("search")}><Search size={13} /> Buscar empresa</button>
