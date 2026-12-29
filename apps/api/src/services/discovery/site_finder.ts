@@ -38,7 +38,7 @@ const NON_OFFICIAL = new Set([
 
 // Palavras de ramo que aparecem em qualquer nome ("Transportes", "Logística"):
 // sozinhas não provam que o domínio é da empresa.
-const WEAK_WORD = /^(ltda|eireli|me|epp|sa|ltd|do|da|de|dos|das|e|em|the|brasil|brasileira|grupo|cia|companhia|industria|industrial|comercio|comercial|servicos|servico|participacoes|importacao|exportacao|distribuidora|distribuicao|transportes|transporte|transportadora|transp|logistica|logistic|logistics|log|cargas|carga|express|expresso|rodoviario|rodoviarios|rodoviaria|mudancas|fretes|frete|solucoes|empresa|empreendimentos|sociedade|nacional|internacional)$/;
+const WEAK_WORD = /^(ltda|eireli|me|epp|sa|ltd|do|da|de|dos|das|e|em|the|brasil|brasileira|grupo|cia|companhia|industria|industrial|comercio|comercial|servicos|servico|participacoes|importacao|exportacao|distribuidora|distribuicao|transportes|transporte|transportadora|transp|logistica|logistic|logistics|log|cargas|carga|express|expresso|rodoviario|rodoviarios|rodoviaria|mudancas|fretes|frete|solucoes|empresa|empreendimentos|sociedade|nacional|internacional|turismo|viagens|fretamento|fretamentos|construcao|construcoes|construtora|engenharia|locacao|locacoes|locadora|agencia|consultoria|tecnologia|sistemas|alimentos|armazens|armazenagem|terminais|operador|operadora|encomendas|urgentes|rapido|courier|motoboy|entregas|mudanca|servicos)$/;
 
 function normalizeWords(s: string): string[] {
   return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
