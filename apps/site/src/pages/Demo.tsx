@@ -100,6 +100,15 @@ export default function Demo() {
         setError("Não foi possível enviar. Confira o e-mail e tente de novo.");
         return;
       }
+      // Conversões otimizadas: a tag aplica o hash (SHA-256) antes de enviar.
+      // Precisa ser aqui porque o formulário some em /demo/obrigado.
+      if (window.gtag) {
+        const tel = digits(form.phone);
+        window.gtag("set", "user_data", {
+          email: form.email.trim().toLowerCase(),
+          phone_number: tel.length > 11 ? `+${tel}` : `+55${tel}`,
+        });
+      }
       // Evento padrão de lead: vira conversão no Google mesmo antes do AW-.
       if (window.gtag) window.gtag("event", "generate_lead", { form: "demo" });
       if (GADS_ID && GADS_LABEL && window.gtag) {
