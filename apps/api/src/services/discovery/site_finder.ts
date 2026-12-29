@@ -30,7 +30,59 @@ const NON_OFFICIAL = new Set([
   "empresaqui.com.br", "cnpj.info", "consultasocio.com", "all.biz",
   "fabrica.com.br", "glassdoor.com.br", "indeed.com", "vagas.com.br",
   "catho.com.br", "infojobs.com.br", "gupy.io", "escavador.com",
+  "guiadotrc.com.br", "bond.com.br", "cnpj.today", "cnpjbrasil.com", "empresasdobrasil.com",
+  "guiafacil.com", "guiato.com.br", "listamais.com.br", "achei.com.br", "ache.com.br",
+  "transportabrasil.com.br", "guiadotransporte.com.br", "fretebras.com.br", "cargox.com.br",
+  "solucoescnpj.com.br", "serasaexperian.com.br", "speedio.com.br", "b2bstack.com.br",
 ]);
+
+// Palavras de ramo que aparecem em qualquer nome ("Transportes", "Logística"):
+// sozinhas não provam que o domínio é da empresa.
+const WEAK_WORD = /^(ltda|eireli|me|epp|sa|ltd|do|da|de|dos|das|e|em|the|brasil|brasileira|grupo|cia|companhia|industria|industrial|comercio|comercial|servicos|servico|participacoes|importacao|exportacao|distribuidora|distribuicao|transportes|transporte|transportadora|transp|logistica|logistic|logistics|log|cargas|carga|express|expresso|rodoviario|rodoviarios|rodoviaria|mudancas|fretes|frete|solucoes|empresa|empreendimentos|sociedade|nacional|internacional)$/;
+
+function normalizeWords(s: string): string[] {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+// Parte do domínio que é o "nome" (sem www, sem subdomínio comum e sem TLD).
+function domainLabel(domain: string): string {
+  const parts = domain.toLowerCase().replace(/^www\./, "").split(".");
+  while (parts.length > 1 && /^(com|net|org|ind|log|br|io|co|tur|eco|emp|srv|tec|art|inf|biz|info|app|online|site|store|digital)$/.test(parts[parts.length - 1]!)) parts.pop();
+  return (parts[parts.length - 1] ?? "").replace(/-/g, "");
+}
+
+// O domínio tem cara de ser DESTA empresa? Precisa conter uma palavra forte do
+// nome (não de ramo), as iniciais, ou o começo do nome colado. Evita aceitar o
+// 1º resultado do Google quando ele é um diretório (guiadotrc, convenções...).
+export function siteMatchesCompany(domain: string, names: Array<string | null | undefined>): boolean {
+  const label = domainLabel(domain);
+  if (label.length < 2) return false;
+  let hadStrong = false;
+  for (const n of names) {
+    if (!n) continue;
+    const words = normalizeWords(n);
+    const strong = words.filter((w) => !WEAK_WORD.test(w) && !/^\d+$/.test(w));
+    if (strong.length === 0) continue;
+    hadStrong = true;
+    for (const t of strong) {
+      if (t.length >= 4 && label.includes(t)) return true;
+      if (t.length === 3 && (label.startsWith(t) || label.endsWith(t)) && label.length <= 12) return true;
+      if (label.length >= 4 && t.startsWith(label)) return true;
+      // Sigla curta + ramo: "GT Logística" -> gtlog, "JR Transportes" -> jrtransportes.
+      if (t.length >= 2 && label.startsWith(t)) {
+        const rest = label.slice(t.length);
+        if (rest === "" || WEAK_WORD.test(rest) || /^(br|brasil|online|oficial)$/.test(rest)) return true;
+      }
+    }
+    const initials = words.filter((w) => w.length > 1 && !/^(ltda|eireli|me|epp|sa|do|da|de|dos|das|e)$/.test(w)).map((w) => w[0]).join("");
+    if (initials.length >= 3 && label.startsWith(initials)) return true;
+    const glued = strong.slice(0, 2).join("");
+    if (glued.length >= 4 && label.includes(glued)) return true;
+  }
+  // Nome só com palavras de ramo ("Transportes Brasil"): não dá pra conferir.
+  return !hadStrong;
+}
 
 function extractDomain(url: string): string | null {
   try {
@@ -42,6 +94,8 @@ function extractDomain(url: string): string | null {
 export function isOfficialDomain(domain: string): boolean {
   if (!domain || !domain.includes(".")) return false;
   if (NON_OFFICIAL.has(domain)) return false;
+  // Subdomínio de diretório (convencoes.bond.com.br, br.linkedin.com...).
+  for (const d of NON_OFFICIAL) if (domain.endsWith(`.${d}`)) return false;
   // registro.br de órgão público / genéricos que não são empresa
   if (domain.endsWith(".gov.br") || domain.endsWith(".jus.br")) return false;
   return true;
@@ -64,15 +118,15 @@ async function domainIsLive(domain: string): Promise<boolean> {
 // Serper: "<nome fantasia>" <cidade> site oficial, tirando redes sociais.
 // Devolve `failed: true` quando o Serper não respondeu (429/5xx/timeout): aí o
 // resultado NÃO pode ir pro cache como "sem site" (ficaria 60 dias errado).
-async function findViaSerper(companyName: string, city?: string): Promise<{ domain: string | null; failed: boolean }> {
+async function findViaSerper(companyName: string, city?: string, names: Array<string | null | undefined> = [companyName]): Promise<{ domain: string | null; failed: boolean }> {
   if (!config.SERPER_API_KEY) return { domain: null, failed: false };
-  const q = `"${companyName}"${city ? ` ${city}` : ""} site oficial -linkedin -facebook -instagram`;
+  const q = `"${companyName.replace(/\b(ltda|eireli|s\/?a|me|epp)\b\.?/gi, "").replace(/[.,\s]+$/, "").trim()}"${city ? ` ${city}` : ""} site oficial -linkedin -facebook -instagram`;
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
       const res = await fetch("https://google.serper.dev/search", {
         method: "POST",
         headers: { "X-API-KEY": config.SERPER_API_KEY, "Content-Type": "application/json" },
-        body: JSON.stringify({ q, gl: "br", hl: "pt", num: 5 }),
+        body: JSON.stringify({ q, gl: "br", hl: "pt", num: 10 }),
         signal: AbortSignal.timeout(10_000),
       });
       if (res.status === 429 || res.status >= 500) {
@@ -85,7 +139,7 @@ async function findViaSerper(companyName: string, city?: string): Promise<{ doma
       const organic: any[] = Array.isArray(data?.organic) ? data.organic : [];
       for (const r of organic) {
         const d = extractDomain(String(r?.link ?? ""));
-        if (d && isOfficialDomain(d)) return { domain: d, failed: false };
+        if (d && isOfficialDomain(d) && siteMatchesCompany(d, names)) return { domain: d, failed: false };
       }
       return { domain: null, failed: false };
     } catch {
@@ -105,7 +159,7 @@ export interface SiteResult {
 // (ou não deu pra confirmar) — é o que faz ela ser descartada do Descobrir.
 export async function findOfficialSite(
   companyName: string,
-  opts: { city?: string | null; state?: string | null; cnpj?: string | null } = {},
+  opts: { city?: string | null; state?: string | null; cnpj?: string | null; tradeName?: string | null } = {},
 ): Promise<SiteResult | null> {
   const name = (companyName || "").trim();
   if (!name) return null;
@@ -113,11 +167,13 @@ export async function findOfficialSite(
   // Cache por CNPJ (estável); sem CNPJ, cai no hash do nome. Guarda { v } pra
   // distinguir "não cacheado" de "cacheado como sem-site" (null).
   const keySeed = opts.cnpj ? `cnpj:${opts.cnpj.replace(/\D/g, "")}` : `name:${name.toLowerCase()}`;
-  const cacheKey = `site:${createHash("sha1").update(keySeed).digest("hex").slice(0, 32)}`;
+  // "site2:" = versão com conferência de nome; o cache antigo tinha diretórios.
+  const cacheKey = `site2:${createHash("sha1").update(keySeed).digest("hex").slice(0, 32)}`;
   const cached = await cacheGetJson<{ v: SiteResult | null }>(cacheKey);
   if (cached) return cached.v;
 
   const city = opts.city ?? undefined;
+  const names = [name, opts.tradeName];
 
   // 1) Google Places (melhor sinal; só quando há chave)
   let domain = await findDomainViaGooglePlaces(name, city).catch(() => null);
@@ -126,7 +182,7 @@ export async function findOfficialSite(
   // 2) Serper (fallback / fonte atual)
   let lookupFailed = false;
   if (!domain || !isOfficialDomain(domain)) {
-    const serper = await findViaSerper(name, city);
+    const serper = await findViaSerper((opts.tradeName && opts.tradeName.trim()) || name, city, names);
     domain = serper.domain;
     lookupFailed = serper.failed;
     source = "serper";

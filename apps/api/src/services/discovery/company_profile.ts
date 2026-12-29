@@ -197,7 +197,7 @@ export async function getCompanyPeople(c: CompanyProfile): Promise<CompanyPeople
   // 1) Site e página da empresa no LinkedIn em paralelo. O nome da página do
   //    LinkedIn é o nome que os funcionários usam no perfil.
   const [site, page] = await Promise.all([
-    domain ? Promise.resolve(null) : within(findOfficialSite(c.legal_name, { city: c.city, state: c.state, cnpj: c.cnpj }).catch(() => null), 8_000, null),
+    domain ? Promise.resolve(null) : within(findOfficialSite(c.legal_name, { city: c.city, state: c.state, cnpj: c.cnpj, tradeName: c.trade_name }).catch(() => null), 8_000, null),
     within(findCompanyLinkedinPage(c.legal_name, c.trade_name ?? undefined).catch(() => null), 8_000, null),
   ]);
   // O cache do buscador de site pode guardar um diretório (ex.: Jusbrasil) de

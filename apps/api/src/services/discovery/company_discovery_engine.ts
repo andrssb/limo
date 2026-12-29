@@ -340,7 +340,7 @@ async function qualifyBySite(
   const toTry = companies.slice(0, Math.max(0, budget));
   const resolved = await mapLimit(toTry, concurrency, async (c): Promise<DiscoveredCompany | null> => {
     const name = (c.trade_name && c.trade_name.trim()) || c.legal_name;
-    const site = await findOfficialSite(name, { city: c.city, state: c.state, cnpj: c.cnpj }).catch(() => null);
+    const site = await findOfficialSite(c.legal_name, { city: c.city, state: c.state, cnpj: c.cnpj, tradeName: c.trade_name }).catch(() => null);
     if (!site) return null; // sem site → descartada
     const isPlaces = site.source === "google_places";
     return {

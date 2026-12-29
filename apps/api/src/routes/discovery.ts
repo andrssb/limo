@@ -66,7 +66,7 @@ export async function discoveryRoutes(fastify: FastifyInstance): Promise<void> {
     if (!company) return reply.code(404).send({ message: "Empresa não encontrada na base" });
     let domain = normalizeDomain(qDomain ?? "") ?? normalizeDomain(company.domain ?? "");
     if (!domain) {
-      const site = await findOfficialSite(company.legal_name, { city: company.city, state: company.state, cnpj: company.cnpj }).catch(() => null);
+      const site = await findOfficialSite(company.legal_name, { city: company.city, state: company.state, cnpj: company.cnpj, tradeName: company.trade_name }).catch(() => null);
       if (site && isOfficialDomain(site.domain)) domain = site.domain;
     }
     if (!domain) return { domain: null, reachable: false, technologies: [] };
