@@ -10,7 +10,7 @@ async function getStoredTokens(): Promise<{ accessToken: string | null; refreshT
   return { accessToken: r.accessToken ?? null, refreshToken: r.refreshToken ?? null };
 }
 
-async function tryRefresh(): Promise<string | null> {
+export async function tryRefresh(): Promise<string | null> {
   const { refreshToken } = await getStoredTokens();
   if (!refreshToken) return null;
   try {

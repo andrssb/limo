@@ -57,7 +57,14 @@ window.addEventListener("message", (e) => {
 });
 
 chrome.runtime.onMessage.addListener((msg) => {
-  if (msg?.type === "COACHING_TIPS" && hadCall && Array.isArray(msg.tips)) msg.tips.forEach(showTip);
+  const top = window.top === window;
+  if (msg?.type === "COACHING_TIPS" && Array.isArray(msg.tips)) {
+    // Ligação pelo VoIP (fora do navegador): mostra na aba que o SDR está olhando.
+    if (msg.voip && top) { showRec("Coach ouvindo (VoIP)"); msg.tips.forEach(showTip); }
+    else if (hadCall) msg.tips.forEach(showTip);
+  }
+  if (msg?.type === "VOIP_CALL_STARTED" && top) showRec("Coach ouvindo (VoIP)");
+  if (msg?.type === "VOIP_CALL_ENDED" && top) hideRec();
 });
 
 // ── Interface (Shadow DOM, não mexe no CSS do discador) ─────────────────────
@@ -112,13 +119,14 @@ function showPrompt() {
   });
 }
 
-function showRec() {
+function showRec(label = "Coach ouvindo") {
   const r = ensureRoot();
   if (rec) return;
   rec = document.createElement("div");
   rec.className = "rec";
   rec.title = "O coach do Limo está acompanhando esta ligação";
-  rec.innerHTML = `<span class="dot"></span>Coach ouvindo`;
+  rec.innerHTML = `<span class="dot"></span><span class="lbl"></span>`;
+  rec.querySelector(".lbl")!.textContent = label;
   r.querySelector(".wrap")!.appendChild(rec);
 }
 

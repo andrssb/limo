@@ -148,8 +148,33 @@ async function uploadTrack(track: Track): Promise<string | null> {
   return data.url ?? null;
 }
 
-function getToken(): Promise<string | null> {
-  return new Promise((resolve) => {
-    chrome.storage.local.get(["accessToken"], (r) => resolve(r.accessToken ?? null));
-  });
+// Documento offscreen só tem chrome.runtime: o token vem do background.
+async function getToken(fresh = false): Promise<string | null> {
+  const r = await chrome.runtime.sendMessage({ type: fresh ? "GET_FRESH_TOKEN" : "GET_AUTH_TOKEN" }).catch(() => null);
+  return r?.data?.accessToken ?? null;
 }
+
+// ─── Ponte de eventos (parte 2): avisos do VoIP em tempo real ────────────────
+// Fica conectado em /voip/live. Quando o VoIP/softphone do cliente avisa o Limo
+// que uma ligação deste SDR começou ou terminou, o background liga/desliga o
+// coach só com o microfone (a ligação não passa pelo navegador).
+let live: EventSource | null = null;
+let retryMs = 5_000;
+
+async function connectLive(fresh = false): Promise<void> {
+  live?.close(); live = null;
+  const token = await getToken(fresh);
+  if (!token) { setTimeout(() => connectLive(), 60_000); return; }
+  live = new EventSource(`${API_BASE}/voip/live?token=${encodeURIComponent(token)}`);
+  live.addEventListener("ready", () => { retryMs = 5_000; });
+  live.addEventListener("call", (e) => {
+    try { chrome.runtime.sendMessage({ type: "VOIP_CALL_EVENT", ev: JSON.parse((e as MessageEvent).data) }); } catch { /* ignore */ }
+  });
+  live.onerror = () => {
+    live?.close(); live = null;
+    setTimeout(() => connectLive(true), retryMs);
+    retryMs = Math.min(retryMs * 2, 60_000);
+  };
+}
+
+connectLive();

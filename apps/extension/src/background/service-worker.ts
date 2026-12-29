@@ -1,5 +1,6 @@
 import type { ExtensionMessage, ExtensionResponse } from "@limo/types";
 import { track } from "../lib/telemetry.js";
+import { tryRefresh } from "../lib/api.js";
 
 const API_BASE = "https://api.limoapp.com.br/v1";
 
@@ -91,6 +92,13 @@ chrome.runtime.onMessage.addListener(
       return true;
     }
 
+    // ── Ponte de eventos (offscreen → background): ligação pelo VoIP ──────
+    if (message.type === "VOIP_CALL_EVENT") {
+      handleVoipEvent(message.ev).catch(() => {});
+      sendResponse({ ok: true });
+      return true;
+    }
+
     // ── Ponte universal do coach (call-bridge → Limo) ─────────────────────
     // Qualquer discador no navegador: a página avisa início/fim e manda o áudio
     // das duas vozes; aqui viram sessão de coaching (dicas) + call (pós-ligação).
@@ -133,6 +141,11 @@ async function handleMessage(message: ExtensionMessage): Promise<unknown> {
   switch (message.type) {
     case "GET_AUTH_TOKEN": {
       const token = await getStoredToken();
+      return { accessToken: token };
+    }
+
+    case "GET_FRESH_TOKEN": {
+      const token = (await tryRefresh()) ?? (await getStoredToken());
       return { accessToken: token };
     }
 
@@ -259,7 +272,13 @@ async function setupOffscreenDocument(): Promise<void> {
 
 // ─── Coaching ao vivo via widget (Fase 1) ────────────────────────────────────
 
-interface ActiveCoaching { sessionId: string; tabId: number; }
+interface ActiveCoaching {
+  sessionId: string;
+  tabId: number;
+  mode?: "widget" | "tap" | "voip";
+  externalId?: string;
+  provider?: string;
+}
 
 async function getActiveCoaching(): Promise<ActiveCoaching | null> {
   const { coaching_session } = await chrome.storage.local.get(["coaching_session"]);
@@ -322,10 +341,15 @@ async function finalizeIngest(message: {
 
   // 2 trilhas → diarização real; 1 só (fallback mic-only) → áudio único.
   const body: Record<string, unknown> = {
-    channel: "browser",
+    channel: active?.mode === "voip" ? "voip" : "browser",
     direction: "outbound",
     durationSeconds,
-    sourceMeta: active?.sessionId ? { coachingSessionId: active.sessionId } : undefined,
+    sourceMeta: active?.sessionId ? {
+      coachingSessionId: active.sessionId,
+      // A gravação completa do VoIP (/voip/ingest) com este id substitui o áudio.
+      ...(active.externalId ? { voipExternalId: active.externalId } : {}),
+      ...(active.provider ? { provider: active.provider } : {}),
+    } : undefined,
   };
   if (sdrAudioUrl && leadAudioUrl) {
     body.sdrAudioUrl = sdrAudioUrl;
@@ -348,7 +372,13 @@ async function handleAudioChunk(message: { speaker: "sdr" | "lead"; data: number
   }).catch(() => null)) as { tips?: unknown[]; skipped?: boolean } | null;
 
   if (res && !res.skipped && res.tips?.length) {
-    chrome.tabs.sendMessage(active.tabId, { type: "COACHING_TIPS", tips: res.tips }).catch(() => {});
+    if (active.mode === "voip") {
+      // Ligação pelo VoIP: as dicas vão para a aba que o SDR está olhando agora.
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      if (tab?.id) chrome.tabs.sendMessage(tab.id, { type: "COACHING_TIPS", tips: res.tips, voip: true }, { frameId: 0 }).catch(() => {});
+    } else {
+      chrome.tabs.sendMessage(active.tabId, { type: "COACHING_TIPS", tips: res.tips }).catch(() => {});
+    }
   }
 }
 
@@ -469,5 +499,48 @@ async function handleCallTap(message: any, tabId?: number): Promise<void> {
       await finalizeIngest({ sdrAudioUrl, leadAudioUrl, durationMs: message.durationMs ?? 0 });
       return;
     }
+  }
+}
+
+
+// ─── Ponte de eventos (parte 2) ───────────────────────────────────────────────
+// O offscreen precisa ficar aberto para receber os avisos do VoIP. Reabre no
+// início do Chrome, ao instalar, ao logar e a cada minuto (se o Chrome fechar).
+async function ensureLiveListener(): Promise<void> {
+  const token = await getStoredToken();
+  if (!token) return;
+  await setupOffscreenDocument().catch(() => {});
+}
+
+chrome.runtime.onStartup.addListener(() => { ensureLiveListener(); });
+chrome.runtime.onInstalled.addListener(() => { ensureLiveListener(); });
+chrome.storage.onChanged.addListener((ch) => { if (ch.accessToken?.newValue) ensureLiveListener(); });
+chrome.alarms?.create("limo-live", { periodInMinutes: 1 });
+chrome.alarms?.onAlarm.addListener((a) => { if (a.name === "limo-live") ensureLiveListener(); });
+
+async function handleVoipEvent(ev: { event: string; externalId?: string; contactPhone?: string; provider?: string }): Promise<void> {
+  const active = await getActiveCoaching();
+
+  if (ev.event === "call_started" || ev.event === "call_answered") {
+    if (active) return; // já tem coach rodando (ligação no navegador ou aviso repetido)
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    const { sessionId } = (await apiFetch("/coaching/start", { method: "POST", body: "{}" })) as { sessionId: string };
+    await chrome.storage.local.set({
+      coaching_session: { sessionId, tabId: tab?.id ?? -1, mode: "voip", externalId: ev.externalId, provider: ev.provider },
+    });
+    await setupOffscreenDocument();
+    // Sem streamId da aba: o recorder grava só o microfone do SDR.
+    await chrome.runtime.sendMessage({ type: "COACHING_START_RECORDING" }).catch(() => {});
+    if (tab?.id) chrome.tabs.sendMessage(tab.id, { type: "VOIP_CALL_STARTED" }, { frameId: 0 }).catch(() => {});
+    return;
+  }
+
+  if (ev.event === "call_ended") {
+    if (active?.mode !== "voip") return;
+    if (ev.externalId && active.externalId && ev.externalId !== active.externalId) return;
+    chrome.runtime.sendMessage({ type: "COACHING_STOP_RECORDING" }).catch(() => {});
+    await endWidgetCoaching();
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (tab?.id) chrome.tabs.sendMessage(tab.id, { type: "VOIP_CALL_ENDED" }, { frameId: 0 }).catch(() => {});
   }
 }
