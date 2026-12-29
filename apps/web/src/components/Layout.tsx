@@ -5,7 +5,7 @@ import {
   LayoutDashboard, Users, BookUser, PhoneCall,
   MailPlus, BarChart3, Settings, ListChecks,
   Search, Cpu, Trophy, GraduationCap, Mic, LogOut,
-  LineChart, Sun, Moon, Bot, PhoneForwarded, ChevronRight,
+  LineChart, Sun, Moon, PhoneForwarded, ChevronRight,
 } from "lucide-react";
 
 type NavItem = { to: string; Icon: any; label: string; roles: string[] | null; section: string };
@@ -26,7 +26,6 @@ const NAV_BASE: NavItem[] = [
   { to: "/reports",          Icon: BarChart3,       label: "Relatórios",   roles: ["manager","admin"], section: "Gestão" },
   { to: "/members",          Icon: Users,           label: "Membros",      roles: ["manager","admin"], section: "Gestão" },
   { to: "/invites",          Icon: MailPlus,        label: "Convites",     roles: ["manager","admin"], section: "Gestão" },
-  { to: "/lia",              Icon: Bot,             label: "Lia",          roles: ["manager","admin"], section: "Gestão" },
   { to: "/settings",         Icon: Settings,        label: "Configurações", roles: null, section: "Conta" },
 ];
 
@@ -132,7 +131,7 @@ export function Layout() {
   const [user, setUser] = useState(getStoredUser());
   const [trialExpired, setTrialExpired] = useState(false);
   const { theme, toggle } = useTheme();
-  const NAV = NAV_BASE.filter((item) => (!item.roles || item.roles.includes(user?.role)) && item.to !== "/lia");
+  const NAV = NAV_BASE.filter((item) => (!item.roles || item.roles.includes(user?.role)));
 
   useEffect(() => {
     apiFetch<{ user: any }>("/auth/me").then((res) => {

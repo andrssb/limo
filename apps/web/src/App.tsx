@@ -26,7 +26,6 @@ import { RankingPage } from "./pages/RankingPage";
 import { HeadPanelPage } from "./pages/HeadPanelPage";
 import { PlanPage } from "./pages/PlanPage";
 import { AdminPassiveEnginePage } from "./pages/AdminPassiveEnginePage";
-import { LiaPage } from "./pages/LiaPage";
 import { VoiceSdrPage } from "./pages/VoiceSdrPage";
 import { Layout } from "./components/Layout";
 import { getStoredUser } from "./lib/api";
@@ -79,7 +78,6 @@ export default function App() {
         <Route path="reports" element={<ReportsPage />} />
         <Route path="ranking" element={<RankingPage />} />
         <Route path="head-panel" element={<HeadPanelPage />} />
-        <Route path="lia" element={<LiaPage />} />
         <Route path="voice-sdr" element={<VoiceSdrPage />} />
         <Route path="qualification" element={<Navigate to="/dashboard" replace />} />
         <Route path="admin/passive-engine" element={<AdminPassiveEnginePage />} />
