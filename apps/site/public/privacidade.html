@@ -39,7 +39,7 @@
 
 <main>
   <h1>Política de Privacidade</h1>
-  <p class="sub">Última atualização: 14 de junho de 2026</p>
+  <p class="sub">Última atualização: 29 de dezembro de 2026</p>
 
   <section>
     <h2>1. Quem somos e a quem isto se aplica</h2>
@@ -57,9 +57,11 @@
       <tr><td>Dados de CRM</td><td>Empresas, contatos, anotações e listas que você cria ou salva</td><td>Inseridos por você na plataforma</td></tr>
       <tr><td>Áudio e transcrições de chamadas</td><td>Áudio de chamadas de vendas e suas transcrições</td><td>Capturado pela extensão durante chamadas no Google Meet ou Microsoft Teams <strong>somente quando você ativa o coaching</strong>, ou enviado por você para análise</td></tr>
       <tr><td>Dados de enriquecimento</td><td>Documento (CNPJ/CPF) e dados cadastrais de contatos/empresas para enriquecimento</td><td>Fontes públicas e provedor de enriquecimento, sob sua solicitação</td></tr>
+      <tr><td>Pedido de demonstração</td><td>Nome, empresa, WhatsApp, e-mail, tamanho do time e origem do acesso (campanha e identificador do clique no anúncio)</td><td>Fornecidos por você no formulário do site; a origem vem do endereço da página</td></tr>
+      <tr><td>Dados de medição de anúncios (site)</td><td>Páginas visitadas no site, interações, identificadores de cookies e de clique em anúncios, endereço IP e dados do navegador</td><td>Coletados pela tag do Google Ads no site limoapp.com.br</td></tr>
       <tr><td>Dados técnicos</td><td>Logs de acesso, eventos de erro e endereço IP</td><td>Gerados automaticamente para segurança e estabilidade</td></tr>
     </table>
-    <p>Não coletamos dados financeiros de cartão (processados diretamente pela Stripe), nem dados sensíveis como raça, religião, saúde ou orientação sexual. Não rastreamos sua navegação fora do contexto de uso da ferramenta.</p>
+    <p>Não coletamos dados financeiros de cartão (processados diretamente pela Stripe), nem dados sensíveis como raça, religião, saúde ou orientação sexual. No site público usamos a tag do Google Ads, descrita na seção 7. Ela não está presente no aplicativo nem na extensão.</p>
   </section>
 
   <section>
@@ -71,16 +73,18 @@
       <li>Enriquecer dados de contato a partir de fontes públicas (ex.: Receita Federal) e de provedor de dados cadastrais, quando você solicita.</li>
       <li>Transcrever e analisar chamadas de vendas que você envia, gerando recomendações de coaching.</li>
       <li>Gerar conteúdo de prospecção por meio de modelos de inteligência artificial, a partir do texto que você submete.</li>
+      <li>Responder ao seu pedido de demonstração, inclusive por WhatsApp e e-mail.</li>
+      <li>Medir e melhorar o resultado dos nossos anúncios no Google.</li>
       <li>Enviar comunicações relacionadas ao serviço e garantir segurança, prevenção de fraude e cumprimento legal.</li>
     </ul>
-    <p><strong>Base legal (LGPD):</strong> execução de contrato, legítimo interesse para prospecção B2B e cumprimento de obrigação legal. Você pode revogar o consentimento a qualquer momento. <strong>Não vendemos seus dados</strong> e não os usamos para publicidade direcionada.</p>
+    <p><strong>Base legal (LGPD):</strong> execução de contrato, legítimo interesse para prospecção B2B e para medir nossos anúncios, e cumprimento de obrigação legal. Você pode revogar o consentimento a qualquer momento. <strong>Não vendemos seus dados</strong>. Os dados que você cadastra ou salva no aplicativo e na extensão não são usados para publicidade. O uso de dados do site para anúncios está descrito na seção 7.</p>
   </section>
 
   <section>
     <h2>4. Armazenamento dos dados</h2>
     <p>Onde e por quanto tempo guardamos seus dados:</p>
     <ul>
-      <li><strong>Local:</strong> os dados ficam em banco de dados PostgreSQL gerenciado e em cache Redis, hospedados em infraestrutura de nuvem (Railway) localizada nos Estados Unidos. Áudios de chamadas ficam em armazenamento de objetos compatível com S3.</li>
+      <li><strong>Local:</strong> os dados ficam em banco de dados PostgreSQL e em cache Redis, em servidor da Hostinger localizado no Brasil. Os áudios de chamadas ficam em armazenamento de objetos no mesmo servidor.</li>
       <li><strong>Proteção:</strong> transmissão sempre por HTTPS/TLS; senhas com hash bcrypt; tokens e credenciais de integração criptografados em repouso; acesso restrito por variáveis de ambiente. Nenhuma credencial é armazenada em código.</li>
       <li><strong>Retenção:</strong> mantemos os dados enquanto sua conta estiver ativa. Resultados de enriquecimento são mantidos em cache por até 90 dias. Ao solicitar exclusão da conta, removemos os dados pessoais em até 30 dias, salvo obrigação legal de retenção.</li>
       <li><strong>Dados locais da extensão:</strong> apenas o token de sessão é guardado localmente no seu navegador (<code>chrome.storage</code>) e removido ao sair.</li>
@@ -92,15 +96,15 @@
     <p>Não vendemos nem alugamos seus dados. Compartilhamos dados apenas com prestadores que atuam como operadores, estritamente para viabilizar o serviço, sob contratos compatíveis com a LGPD:</p>
     <table>
       <tr><th>Prestador</th><th>Finalidade</th><th>Local</th></tr>
-      <tr><td>Railway</td><td>Hospedagem da aplicação, banco de dados e cache</td><td>EUA</td></tr>
-      <tr><td>Armazenamento de objetos (S3)</td><td>Guarda de áudios de chamadas</td><td>EUA</td></tr>
+      <tr><td>Hostinger</td><td>Hospedagem da aplicação, banco de dados, cache e áudios de chamadas</td><td>Brasil</td></tr>
       <tr><td>Groq, OpenAI e Anthropic</td><td>Transcrição de áudio e geração de conteúdo por IA — apenas o conteúdo que você submete</td><td>EUA</td></tr>
       <tr><td>Assertiva Soluções</td><td>Enriquecimento de dados cadastrais B2B, sob sua solicitação</td><td>Brasil</td></tr>
       <tr><td>Stripe</td><td>Processamento de pagamentos de assinatura</td><td>EUA</td></tr>
       <tr><td>Resend</td><td>Envio de e-mails transacionais</td><td>EUA</td></tr>
+      <tr><td>Google (Google Ads)</td><td>Medição de anúncios e conversões no site público, conforme a seção 7</td><td>EUA e outros países</td></tr>
       <tr><td>HubSpot, Pipedrive e Salesforce</td><td>Exportação de contatos para o seu CRM — somente quando você conecta e autoriza</td><td>Conforme o provedor</td></tr>
     </table>
-    <p>Também poderemos divulgar dados se exigido por lei, ordem judicial ou para proteger direitos e a segurança da plataforma. Há transferência internacional de dados para os prestadores acima, realizada com salvaguardas adequadas.</p>
+    <p>Também poderemos divulgar dados se exigido por lei, ordem judicial ou para proteger direitos e a segurança da plataforma. Há transferência internacional de dados para os prestadores acima localizados fora do Brasil, realizada com salvaguardas adequadas.</p>
   </section>
 
   <section>
@@ -134,7 +138,10 @@
 
   <section>
     <h2>7. Cookies e rastreamento</h2>
-    <p>Usamos apenas cookies e armazenamento local estritamente necessários para autenticação e funcionamento da sessão. Não usamos cookies de publicidade nem rastreadores de terceiros para fins de marketing.</p>
+    <p><strong>No aplicativo:</strong> usamos apenas cookies e armazenamento local necessários para autenticação e funcionamento da sessão.</p>
+    <p><strong>No site público (limoapp.com.br):</strong> usamos a tag do Google Ads, que pode gravar cookies e enviar ao Google as páginas visitadas, interações e identificadores de clique em anúncios. Isso serve para saber quais anúncios geram pedidos de demonstração e para melhorar as campanhas, e pode incluir a exibição de anúncios da Limo a quem já visitou o site.</p>
+    <p><strong>Conversões otimizadas:</strong> quando você envia o formulário de demonstração, o e-mail, o telefone e o nome informados também podem ser enviados ao Google em formato de hash (SHA-256), para associar o pedido ao clique no anúncio. O Google compara esse código com as contas dele.</p>
+    <p><strong>Como recusar:</strong> você pode bloquear ou apagar cookies nas configurações do navegador, ajustar a personalização de anúncios em <a href="https://adssettings.google.com" target="_blank" rel="noopener noreferrer">adssettings.google.com</a> ou se opor a esse uso escrevendo para <a href="mailto:contato@limoapp.com.br">contato@limoapp.com.br</a>. Veja também <a href="https://policies.google.com/technologies/partner-sites?hl=pt-BR" target="_blank" rel="noopener noreferrer">como o Google usa os dados de sites parceiros</a>.</p>
   </section>
 
   <section>
