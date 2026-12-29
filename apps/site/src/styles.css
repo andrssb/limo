@@ -1204,3 +1204,23 @@ html[data-theme="dark"] .feature-icon { background: rgba(163,230,53,0.10); }
 
 /* símbolo do logo: check preto no claro, branco no escuro */
 html[data-theme="dark"] .navbar-logo img { content: url("/limo-mark-dark.png"); }
+
+/* ── Página /demo (Google Ads) ── */
+.demo-page { min-height: 100vh; background: radial-gradient(ellipse 60% 50% at 30% 0%, rgba(163,230,53,0.14), transparent 70%), #f6f7f9; padding-bottom: 48px; }
+.demo-top { padding-top: 20px; padding-bottom: 8px; }
+.demo-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 48px; align-items: start; padding-top: 24px; }
+.demo-copy h1 { font-size: 40px; line-height: 1.15; letter-spacing: -0.02em; color: var(--navy); margin: 16px 0; }
+.demo-sub { font-size: 17px; color: var(--muted); line-height: 1.6; max-width: 520px; }
+.demo-points { list-style: none; margin-top: 28px; display: grid; gap: 18px; }
+.demo-points li { display: flex; gap: 14px; align-items: flex-start; }
+.demo-points li > svg { flex: none; color: #4a7c00; margin-top: 2px; }
+.demo-points strong { display: block; font-size: 15px; color: var(--navy); }
+.demo-points span { display: block; font-size: 14px; color: var(--muted); line-height: 1.5; }
+.demo-card { background: var(--white); padding: 28px; max-width: none; width: 100%; }
+.demo-form-title { font-size: 20px; color: var(--navy); margin-bottom: 18px; }
+.demo-after { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; align-items: stretch; }
+.demo-after a { justify-content: center; }
+@media (max-width: 860px) {
+  .demo-grid { grid-template-columns: 1fr; gap: 28px; }
+  .demo-copy h1 { font-size: 30px; }
+}
