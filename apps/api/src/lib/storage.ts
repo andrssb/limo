@@ -37,6 +37,19 @@ export async function getAudioSignedUrl(key: string, expiresIn = 3600): Promise<
   );
 }
 
+/**
+ * O bucket é privado: gravação nossa só abre com URL assinada. Assina apenas o que
+ * está na pasta do dono da ligação, senão um cliente leria o áudio de outro
+ * informando a URL dele no /calls/ingest. URL externa (VoIP) volta como veio.
+ */
+export async function readableAudioUrl(url: string, ownerId: string): Promise<string> {
+  const base = `${config.STORAGE_ENDPOINT}/${config.STORAGE_BUCKET}/`;
+  if (!config.STORAGE_ENDPOINT || !url.startsWith(base)) return url;
+  const key = url.slice(base.length);
+  if (!key.startsWith(`calls/${ownerId}/`) || !/^[\w./-]+$/.test(key) || key.includes("..")) return url;
+  return getAudioSignedUrl(key);
+}
+
 export async function deleteAudio(key: string): Promise<void> {
   await s3.send(new DeleteObjectCommand({ Bucket: config.STORAGE_BUCKET, Key: key }));
 }

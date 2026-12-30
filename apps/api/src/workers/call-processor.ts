@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import { transcribeAudioUrl, transcribeTwoTrackUrls } from "../services/transcription.js";
 import { analyzeCall } from "../services/ai.js";
 import { getTeamKnowledgeContext } from "../services/coaching.js";
+import { readableAudioUrl } from "../lib/storage.js";
 import { QUEUES, addJob, type CallProcessJob } from "../lib/queue.js";
 
 export function startCallProcessorWorker(): Worker {
@@ -29,8 +30,11 @@ export function startCallProcessorWorker(): Worker {
       await db.update(calls).set({ transcriptionStatus: "processing" }).where(eq(calls.id, callId));
 
       const { text, segments } = hasTracks
-        ? await transcribeTwoTrackUrls(call.sdrAudioUrl!, call.leadAudioUrl!)
-        : await transcribeAudioUrl(call.audioUrl!);
+        ? await transcribeTwoTrackUrls(
+            await readableAudioUrl(call.sdrAudioUrl!, call.userId),
+            await readableAudioUrl(call.leadAudioUrl!, call.userId),
+          )
+        : await transcribeAudioUrl(await readableAudioUrl(call.audioUrl!, call.userId));
 
       await db.update(calls).set({
         transcriptionStatus: "done",

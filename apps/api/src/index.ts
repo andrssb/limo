@@ -7,6 +7,7 @@ import { startMessageTranscriberWorker } from "./workers/message-transcriber.js"
 import { startGarimpoWorker }           from "./workers/garimpo.js";
 import { startDailyEnrichmentWorker }   from "./workers/daily-enrichment.js";
 import { startPassiveEngineWorker }     from "./workers/passive-engine.js";
+import { parseBackgroundWorkers }     from "./lib/background-workers.js";
 import { restoreWhatsAppSessions }      from "./routes/whatsapp.js";
 import { CronJob } from "cron";
 import { addJob, QUEUES } from "./lib/queue.js";
@@ -18,6 +19,10 @@ import { salesInsights } from "@limo/db";
 
 async function main() {
   const app = await buildApp();
+
+  // New installations stay inert until data and integrations are verified.
+  // Existing deployments retain their current behaviour by default.
+  if (process.env.LIMO_BACKGROUND_JOBS_ENABLED !== "false") {
 
   // ── Background workers ────────────────────────────────────────────────────
   startCallProcessorWorker();
@@ -186,6 +191,16 @@ async function main() {
   );
 
   // ── Start server ──────────────────────────────────────────────────────────
+  } else {
+    // Só os workers pedidos em LIMO_BACKGROUND_WORKERS. Sem WhatsApp nem cron:
+    // eles processam apenas o que um usuário colocou na fila.
+    const { enabled, unknown } = parseBackgroundWorkers(process.env.LIMO_BACKGROUND_WORKERS);
+    if (enabled.includes("garimpo")) startGarimpoWorker();
+    if (enabled.includes("call-process")) startCallProcessorWorker();
+    if (unknown.length) app.log.warn(`Workers desconhecidos ignorados: ${unknown.join(", ")}`);
+    app.log.info(`Background workers: ${enabled.join(", ") || "none"}. WhatsApp restore and cron jobs disabled`);
+  }
+
   try {
     const port = config.PORT ?? config.API_PORT ?? 3001;
     await app.listen({ port, host: config.API_HOST });

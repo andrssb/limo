@@ -26,6 +26,17 @@ const USE_CRAWLER = process.env.GARIMPO_USE_CRAWLER !== "0";
 // RF). Cache + teto mensal no helper. Reversível: GARIMPO_PAID_ENRICH=0.
 const PAID_ENRICH = process.env.GARIMPO_PAID_ENRICH !== "0";
 
+// Mesma pessoa = mesma empresa E mesmo nome. Só empresa + cargo juntava dois
+// sócios num contato e gravava o e-mail de um no cadastro do outro.
+export function samePerson(teamId: string, companyName: string, firstName: string, lastName: string) {
+  const fullName = `${firstName} ${lastName}`.trim().toLowerCase();
+  return and(
+    eq(contacts.teamId, teamId),
+    eq(contacts.companyName, companyName),
+    sql`lower(trim(${contacts.firstName} || ' ' || ${contacts.lastName})) = ${fullName}`,
+  );
+}
+
 const onlyDigits = (s: unknown): string => String(s ?? "").replace(/\D/g, "");
 
 // ─── Log helper ───────────────────────────────────────────────────────────────
@@ -267,9 +278,9 @@ export function startGarimpoWorker(): Worker {
               }
 
               const [existing] = await db
-                .select({ id: contacts.id })
+                .select({ id: contacts.id, email: contacts.email, phone: contacts.phone })
                 .from(contacts)
-                .where(and(eq(contacts.teamId, teamId), eq(contacts.companyName, name), eq(contacts.jobTitle, dm.jobTitle)))
+                .where(samePerson(teamId, name, dm.firstName, dm.lastName))
                 .limit(1);
 
               let contactId = existing?.id;
@@ -305,11 +316,6 @@ export function startGarimpoWorker(): Worker {
                 contactId = newContact.id;
                 contactsFound++;
                 quotaRemaining--;
-              } else if (dm.email || dm.phone) {
-                await db
-                  .update(contacts)
-                  .set({ email: dm.email ?? undefined, phone: dm.phone ?? undefined, updatedAt: new Date() })
-                  .where(eq(contacts.id, contactId));
               }
 
               // ── Enriquecimento de contato: RF (grátis) primeiro, Assertiva (pago)
@@ -318,8 +324,9 @@ export function startGarimpoWorker(): Worker {
               // último recurso. Compliance: dado pago vai pro contato + cache,
               // NUNCA pra enr_people (base permanente). Ver paid_enrich.ts.
               if (contactId) {
-                let email: string | null = dm.email ?? null;
-                let phone: string | null = dm.phone ?? null;
+                // Contato que já existia: o que ele tem vale mais; só completa o vazio.
+                let email: string | null = existing?.email || dm.email || null;
+                let phone: string | null = existing?.phone || dm.phone || null;
                 const companyPhone = company.public_phone ? onlyDigits(company.public_phone) : null;
                 let enrichedPhones: string[] = [];
                 let enrichedEmails: string[] = [];
@@ -367,9 +374,9 @@ export function startGarimpoWorker(): Worker {
                       ...(companyPhone ? { companyPhone } : {}),
                       ...(enrichedPhones.length ? { enrichedPhones } : {}),
                       ...(enrichedEmails.length ? { enrichedEmails } : {}),
-                      phoneSource: phone
+                      ...(existing?.phone ? {} : { phoneSource: phone
                         ? (dm.phone ? "crawler" : usedPaid && enrichedPhones[0] === phone ? "externa" : usedCompanyPhone ? "rf_empresa" : "externa")
-                        : undefined,
+                        : undefined }),
                       ...(usedPaid ? { enrichedAt: new Date().toISOString() } : {}),
                     },
                   }).where(eq(contacts.id, contactId));
@@ -444,15 +451,9 @@ export function startGarimpoWorker(): Worker {
 
           // Deduplication check
           const [existing] = await db
-            .select({ id: contacts.id })
+            .select({ id: contacts.id, email: contacts.email, phone: contacts.phone })
             .from(contacts)
-            .where(
-              and(
-                eq(contacts.teamId, teamId),
-                eq(contacts.companyName, name),
-                eq(contacts.jobTitle, candidate.jobTitle)
-              )
-            )
+            .where(samePerson(teamId, name, candidate.firstName, candidate.lastName))
             .limit(1);
 
           let contactId = existing?.id;
@@ -508,8 +509,8 @@ export function startGarimpoWorker(): Worker {
             await db
               .update(contacts)
               .set({
-                email: contactData.email ?? candidate.email ?? undefined,
-                phone: contactData.phone ?? candidate.phone ?? undefined,
+                email: existing?.email || contactData.email || candidate.email || undefined,
+                phone: existing?.phone || contactData.phone || candidate.phone || undefined,
                 updatedAt: new Date(),
                 enrichmentData: {
                   technologies:     techs,
