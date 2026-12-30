@@ -9,17 +9,18 @@ export type PlanName = "trial" | "start" | "metrics" | "business" | "tester";
 
 export interface PlanLimits {
   contactsPerList: number;   // max contacts a single list can hold
+  liveCoach: boolean;        // coach ao vivo nas ligações (custa transcrição por minuto)
 }
 
 // "tester" = plano interno do dono: tudo liberado (limite efetivamente infinito).
 const UNLIMITED = 1_000_000;
 
 const PLAN_LIMITS: Record<PlanName, PlanLimits> = {
-  trial:    { contactsPerList: 30  },
-  start:    { contactsPerList: 100 },
-  metrics:  { contactsPerList: 200 },
-  business: { contactsPerList: 500 },
-  tester:   { contactsPerList: UNLIMITED },
+  trial:    { contactsPerList: 30,  liveCoach: true  },
+  start:    { contactsPerList: 100, liveCoach: false },
+  metrics:  { contactsPerList: 200, liveCoach: true  },
+  business: { contactsPerList: 500, liveCoach: true  },
+  tester:   { contactsPerList: UNLIMITED, liveCoach: true },
 };
 
 export function getPlanLimits(plan: string): PlanLimits {

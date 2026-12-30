@@ -5,6 +5,7 @@ import { coachingSessions, productMaterials, salesReferences, salesInsights, coa
 import { eq, and, desc, sql } from "drizzle-orm";
 import { config } from "../config.js";
 import { requireAuth } from "../middleware/auth.js";
+import { getTeamPlan, getPlanLimits } from "../lib/plans.js";
 import { transcribeAudioBuffer } from "../services/transcription.js";
 import { askClaude } from "../lib/llm.js";
 import { documentExtension, extractDocumentText } from "../lib/document-text.js";
@@ -26,6 +27,16 @@ const DEFAULT_SALES_REFS = [
 
 // Controle por sessão: no máximo 1 geração de dicas por vez, com 4 s de intervalo.
 const tipState = new Map<string, { lastAt: number; busy: boolean }>();
+
+// O coach ao vivo não faz parte do Start. A extensão reconhece o code e para de captar.
+const COACH_BLOCKED = {
+  code:    "COACH_NOT_IN_PLAN",
+  message: "O coach ao vivo faz parte dos planos Metrics e Business. Fale com o gestor do seu time para mudar de plano.",
+};
+async function hasLiveCoach(request: { user: unknown }): Promise<boolean> {
+  const { teamId } = request.user as any;
+  return getPlanLimits(await getTeamPlan(teamId)).liveCoach;
+}
 
 export async function coachingRoutes(fastify: FastifyInstance): Promise<void> {
   const db = getDb();
@@ -378,7 +389,11 @@ Responda de forma direta, prática e com exemplos reais de diálogo quando relev
 
   // ── Live Coaching ─────────────────────────────────────────────────────────────
 
+  // A extensão pergunta aqui antes de oferecer o coach numa ligação.
+  fastify.get("/coaching/access", async (request) => ({ allowed: await hasLiveCoach(request) }));
+
   fastify.post("/coaching/start", async (request, reply) => {
+    if (!(await hasLiveCoach(request))) return reply.code(403).send(COACH_BLOCKED);
     const { id: userId, teamId } = request.user as any;
     const { contactId } = z.object({ contactId: z.string().uuid().optional() }).parse(request.body ?? {});
 
@@ -447,7 +462,8 @@ Responda de forma direta, prática e com exemplos reais de diálogo quando relev
   // ── Transcrição contínua (Deepgram) ─────────────────────────────────────────
   // GET /coaching/stt-token — token de 30 s para a extensão abrir o WebSocket do
   // Deepgram direto (a chave fica aqui; o áudio não passa pela VPS).
-  fastify.get("/coaching/stt-token", async (_request, reply) => {
+  fastify.get("/coaching/stt-token", async (request, reply) => {
+    if (!(await hasLiveCoach(request))) return reply.code(403).send(COACH_BLOCKED);
     if (!config.DEEPGRAM_API_KEY) return reply.code(503).send({ message: "Transcrição contínua não configurada" });
     const res = await fetch("https://api.deepgram.com/v1/auth/grant", {
       method:  "POST",

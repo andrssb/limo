@@ -54,7 +54,7 @@ window.addEventListener("message", (e) => {
   const m = e.data;
   switch (m.type) {
     case "detected":
-      if (!enabled) showPrompt();
+      if (!enabled) offerCoach().catch(() => {});
       break;
     case "started":
       hadCall = true;
@@ -91,6 +91,11 @@ chrome.runtime.onMessage.addListener((msg) => {
     // Ligação pelo VoIP (fora do navegador): mostra na aba que o SDR está olhando.
     if (msg.voip) { if (top) { showRec("Coach ouvindo (VoIP)", "voip"); msg.tips.forEach(showTip); } }
     else if (hadCall && !stopped) msg.tips.forEach(showTip);
+  }
+  // O servidor recusou (plano sem coach ao vivo): para de captar e explica.
+  if (msg?.type === "COACH_BLOCKED" && hadCall && !stopped) {
+    stopTap();
+    showTip({ label: "Coach indisponível", content: msg.message });
   }
   if (msg?.type === "COACH_STOP_TAP") stopTap(); // "Parar" clicado no painel lateral
   if (msg?.type === "VOIP_CALL_STARTED" && top) showRec("Coach ouvindo (VoIP)", "voip");
@@ -130,6 +135,15 @@ function ensureRoot(): ShadowRoot {
     <div class="wrap"><div class="bubbles"></div></div>`;
   bubbles = root.querySelector(".bubbles");
   return root;
+}
+
+// Só oferece a quem tem o coach no plano. Se a consulta falhar, oferece: quem
+// decide de verdade é o servidor, ao iniciar.
+async function offerCoach() {
+  if (prompt) return;
+  const r: any = await chrome.runtime.sendMessage({ type: "COACH_ACCESS" }).catch(() => null);
+  if (r?.success && r.data?.allowed === false) return;
+  showPrompt();
 }
 
 function showPrompt() {

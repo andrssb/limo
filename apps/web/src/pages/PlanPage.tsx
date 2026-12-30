@@ -17,7 +17,6 @@ const PLANS = [
       "Até 100 contatos por lista",
       "Garimpo de decisores",
       "Extensão LinkedIn",
-      "Coaching IA",
     ],
   },
   {
@@ -30,6 +29,7 @@ const PLANS = [
     features: [
       "Até 200 contatos por lista",
       "Tudo do Start",
+      "Coach ao vivo nas ligações",
       "Análise de ligações",
       "Relatórios avançados",
     ],

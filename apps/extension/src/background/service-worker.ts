@@ -98,6 +98,13 @@ chrome.runtime.onMessage.addListener(
       sendResponse({ ok: true });
       return true;
     }
+    // O plano do time inclui o coach ao vivo?
+    if (message.type === "COACH_ACCESS") {
+      apiFetch("/coaching/access")
+        .then((data) => sendResponse({ success: true, data }))
+        .catch(() => sendResponse({ success: false }));
+      return true;
+    }
     // "Parar" na etiqueta do VoIP ou no painel lateral.
     if (message.type === "COACH_STOP") {
       stopCoachByUser()
@@ -261,7 +268,7 @@ async function apiFetch(path: string, options: RequestInit = {}): Promise<unknow
   });
   if (!response.ok) {
     const err = await response.json().catch(() => ({}));
-    throw new Error((err as any).message ?? `HTTP ${response.status}`);
+    throw Object.assign(new Error((err as any).message ?? `HTTP ${response.status}`), { code: (err as any).code });
   }
   return response.json();
 }
@@ -480,14 +487,24 @@ async function handleCallTap(message: any, tabId?: number): Promise<void> {
   return handleCallTapEvent(message, tabId);
 }
 
+// Plano sem coach ao vivo: o que a página captou até a resposta é descartado.
+let tapBlocked = false;
+
 async function handleCallTapEvent(message: any, tabId?: number): Promise<void> {
   switch (message.type) {
     case "CALL_TAP_STARTED": {
       if (!tabId) return;
       tapParts.sdr.parts = []; tapParts.lead.parts = [];
+      tapBlocked = false;
       const { sessionId } = (await apiFetch("/coaching/start", {
         method: "POST",
         body: JSON.stringify({}),
+      }).catch((err) => {
+        if (err?.code === "COACH_NOT_IN_PLAN") {
+          tapBlocked = true;
+          chrome.tabs.sendMessage(tabId, { type: "COACH_BLOCKED", message: err.message }).catch(() => {});
+        }
+        throw err;
       })) as { sessionId: string };
       await chrome.storage.local.set({ coaching_session: { sessionId, tabId, mode: "tap", url: message.url } });
       return;
@@ -516,6 +533,7 @@ async function handleCallTapEvent(message: any, tabId?: number): Promise<void> {
       return;
     }
     case "CALL_TAP_ENDED": {
+      if (tapBlocked) { tapParts.sdr.parts = []; tapParts.lead.parts = []; return; }
       const active = await getActiveCoaching();
       if (active?.sessionId) {
         await chrome.storage.local.set({ coaching_session: { ...active, stopped: true } });
