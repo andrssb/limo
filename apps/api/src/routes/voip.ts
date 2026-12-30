@@ -77,7 +77,7 @@ export async function voipRoutes(fastify: FastifyInstance): Promise<void> {
     if (body.externalId) {
       const [prev]: any[] = await db.execute(sql`
         SELECT c.id FROM calls c JOIN users u ON u.id = c.user_id
-        WHERE u.team_id = ${team.id} AND c.source_meta ->> 'voipExternalId' = ${body.externalId}
+        WHERE u.team_id = ${team.id} AND (c.source_meta #>> '{}')::jsonb ->> 'voipExternalId' = ${body.externalId}
         ORDER BY c.created_at DESC LIMIT 1`);
       if (prev?.id) {
         await db.update(calls).set({

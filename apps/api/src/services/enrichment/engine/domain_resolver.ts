@@ -6,6 +6,7 @@ import { extractDomainFromEmail } from "../../companies.js";
 import { scoreDomain } from "./confidence_scorer.js";
 import { recordSource } from "./source_auditor.js";
 import { findDomainViaGooglePlaces, findDomainViaBing } from "./web_search_enricher.js";
+import { findOfficialSite } from "../../discovery/site_finder.js";
 import type { DomainSourceType } from "./confidence_scorer.js";
 
 const FREE_DOMAINS = new Set([
@@ -53,6 +54,8 @@ export async function resolveDomain(params: {
   companyId:    string;
   cnpjEmail?:   string | null;
   companyName?: string;
+  tradeName?:   string | null;
+  cnpj?:        string | null;
   knownDomains?: string[];
   city?:         string;
   state?:        string;
@@ -126,6 +129,19 @@ export async function resolveDomain(params: {
   for (const c of phase1.sort((a, b) => a.priority - b.priority)) {
     const result = await trySave(c);
     if (result) return result;
+  }
+
+  // Busca do site oficial, a mesma do Descobrir. Vem antes do chute pelo nome e só
+  // roda quando não há domínio nenhum (gasta busca paga). Não exige MX: a empresa
+  // pode ter site e usar Gmail.
+  if (params.companyName && phase1.length === 0) {
+    const site = await findOfficialSite(params.companyName, {
+      city: params.city, state: params.state, cnpj: params.cnpj, tradeName: params.tradeName, deep: true,
+    }).catch(() => null);
+    if (site) {
+      const saved = await trySave({ domain: site.domain, source: "google_places", priority: 3 });
+      return saved ?? { domain: site.domain, isOfficial: true, confidenceScore: 60, source: "web_search", mxProvider: null };
+    }
   }
 
   // 3. Phase 2 — web search (Google Places + Bing) + name_guess in parallel

@@ -9,6 +9,7 @@
 import { createHash } from "crypto";
 import { config } from "../../../config.js";
 import { cacheGetJson, cacheSetJson } from "../../../lib/cache.js";
+import { brandName, companyKeys, hasWord } from "./company_brand.js";
 
 const SERP_CACHE_TTL = 14 * 24 * 3600; // 14 dias — pessoas trocam de cargo
 
@@ -18,6 +19,7 @@ export interface SerpPerson {
   jobTitle:     string;
   linkedinUrl?: string;
   snippet:      string;
+  company?:     string;   // 3ª parte do título: a empresa atual, quando aparece
 }
 
 const SERPER_URL = "https://google.serper.dev/search";
@@ -52,7 +54,7 @@ export function serperConfigured(): boolean {
 async function serper(q: string, num = 10): Promise<any[] | null> {
   if (!config.SERPER_API_KEY) return null;
   try {
-    const res = await fetch(SERPER_URL, {
+    const request = () => fetch(SERPER_URL, {
       method: "POST",
       headers: {
         "X-API-KEY":    config.SERPER_API_KEY,
@@ -61,6 +63,12 @@ async function serper(q: string, num = 10): Promise<any[] | null> {
       body: JSON.stringify({ q, gl: "br", hl: "pt", num }),
       signal: AbortSignal.timeout(10_000),
     });
+    let res = await request();
+    // Limite de 5 buscas por segundo: espera e tenta mais duas vezes.
+    for (let i = 1; i <= 2 && res.status === 429; i++) {
+      await new Promise((r) => setTimeout(r, 1000 * i + Math.random() * 500));
+      res = await request();
+    }
     if (!res.ok) return null;
     const data: any = await res.json();
     return Array.isArray(data?.organic) ? data.organic : [];
@@ -113,6 +121,7 @@ function parseLinkedInResult(r: any, companyName: string): SerpPerson | null {
     jobTitle:    role,
     linkedinUrl: isProfile ? link.split("?")[0] : undefined,
     snippet:     snippet || title,
+    company:     parts.slice(2).join(" - ") || undefined,
   };
 }
 
@@ -169,32 +178,28 @@ export async function findCompanyLinkedinPage(
 ): Promise<{ url: string; name: string | null } | null> {
   if (!config.SERPER_API_KEY || !companyName) return null;
 
-  const nameForQuery = (tradeName && tradeName.trim()) || companyName;
+  // Marca curta: a razão social inteira entre aspas quase nunca está no LinkedIn.
+  const nameForQuery = brandName(companyName, tradeName);
   const q = `"${nameForQuery}" site:linkedin.com/company`;
 
-  const cacheKey = `serp:companypg:${createHash("sha1").update(q).digest("hex").slice(0, 32)}`;
+  const cacheKey = `serp:companypg2:${createHash("sha1").update(q).digest("hex").slice(0, 32)}`;
   const cached = await cacheGetJson<{ page: { url: string; name: string | null } | null }>(cacheKey);
   if (cached) return cached.page;
 
   const organic = await serper(q, 10);
   if (organic === null) return null; // erro de API → não cacheia (permite retry)
 
-  // Tokens distintivos da razão social E do nome fantasia (o que confirma a empresa).
-  const distinctive = [
-    ...new Set([...distinctiveTokens(companyName), ...distinctiveTokens(tradeName ?? "")]),
-  ];
+  // O nome da página (ou o endereço dela) tem que ser o da empresa. O trecho não
+  // serve: qualquer página pode citar a marca.
+  const keys = companyKeys(companyName, tradeName);
 
   let found: { url: string; name: string | null } | null = null;
   for (const r of organic) {
     const link = String(r?.link ?? "");
     const m = link.match(/https?:\/\/[a-z]{0,3}\.?linkedin\.com\/company\/[^/?#]+/i);
     if (!m) continue;
-    const hay = `${String(r?.title ?? "")} ${String(r?.snippet ?? "")}`.toLowerCase();
-    // Confirma pela razão social: exige token distintivo; sem distintivos, cai no 1º token.
-    const compMatch = distinctive.length
-      ? distinctive.some((t) => hay.includes(t))
-      : hay.includes(nameForQuery.toLowerCase().split(/\s+/)[0] ?? "");
-    if (!compMatch) continue;
+    const slug = m[0].split("/company/")[1]!.replace(/-/g, " ");
+    if (!hasWord(String(r?.title ?? ""), keys) && !hasWord(slug, keys)) continue;
     // Título: "Transcourier: Visão geral | LinkedIn" -> "Transcourier"
     const pageName = String(r?.title ?? "").replace(/\s*[|–-]\s*LinkedIn.*$/i, "").replace(/\s*:\s*.*$/, "").trim();
     found = { url: m[0].replace(/\/$/, ""), name: pageName && pageName.length <= 80 ? pageName : null };

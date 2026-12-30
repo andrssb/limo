@@ -148,7 +148,7 @@ export function startGarimpoWorker(): Worker {
       }
 
       let quotaRemaining = quota.totalAvailable;
-      await log(db, runId, `Fonte de personas: base própria (enr_people) | Motor de enriquecimento: ${engineReady ? "ativo" : "tabelas pendentes — modo básico"} | Plano: ${teamPlan} (limite: ${contactsPerList} contatos/lista) | Saldo: ${quotaRemaining} (${quota.monthlyRemaining} mensais + ${quota.extraBalance} extras)`);
+      await log(db, runId, `Plano: ${teamPlan} (limite: ${contactsPerList} contatos/lista) | Saldo: ${quotaRemaining} (${quota.monthlyRemaining} mensais + ${quota.extraBalance} extras)`);
 
       // Áreas pela dor (suggestAlternativePersonas) — agora DIRIGEM a busca, não
       // só o log: o Garimpo procura o responsável de CADA área, não um cargo só.
@@ -185,14 +185,12 @@ export function startGarimpoWorker(): Worker {
       let companiesSkippedNoSite = 0;
       let limitReached     = false;
 
-      for (const company of companies) {
-        companiesScanned++;
-        const name   = company.legal_name || company.trade_name || (company as any).name || (company as any).razao_social || "";
+      // Pesquisa de uma empresa (só leitura e cache). Roda adiantada, 3 por vez; a
+      // gravação dos contatos segue uma a uma, na ordem da lista.
+      const research = async (company: any) => {
+        const name   = company.legal_name || company.trade_name || company.name || company.razao_social || "";
         const cnpj   = company.cnpj ?? null;
         const sector = persona.targetSectors?.[0] ?? company.sector ?? undefined;
-
-        try {
-
         // ── 1. Resolve company + domain via enrichment engine (if ready) ──
         // Prefer RF domain hint (top_domain or derived from RF email)
         let domain: string | undefined = company.domain
@@ -212,6 +210,8 @@ export function startGarimpoWorker(): Worker {
               companyId:    resolved.id,
               cnpjEmail:    company.public_email ?? undefined,
               companyName:  name,
+              tradeName:    company.trade_name,
+              cnpj,
               knownDomains: domain ? [domain] : [],
               city:         company.city  ?? persona.targetCities?.[0],
               state:        company.state ?? persona.targetStates?.[0],
@@ -220,24 +220,11 @@ export function startGarimpoWorker(): Worker {
           }
         }
 
-        // ── 2. Filtro de qualificação: SÓ empresa COM SITE ────────────────
-        // Empresa sem domínio resolvido = sem presença web. É de onde o crawler
-        // extrai celular/WhatsApp + e-mail verificado; sem site sobra só o fixo
-        // da RF (lição da base da Lia). Pula: não crawleia, não vira lead. Só
-        // aplica quando a resolução REALMENTE rodou (engineReady), pra não
-        // descartar tudo se o motor estiver fora.
-        if (engineReady && !domain) {
-          companiesSkippedNoSite++;
-          await log(db, runId, `↷ ${name}: sem site — pulada (não qualifica)`);
-          continue;
-        }
-
-        // ── 3. Detect tech stack ─────────────────────────────────────────
-        const techs = domain ? await detectTechs(domain) : [];
-
-        // ── Crawler path (new modular Garimpo) — reversible via env flag ──
-        if (USE_CRAWLER) {
-          const result = await findDecisionMakers(
+        // Sem site não segue: não gasta busca de pessoas (ver filtro abaixo).
+        const skip = engineReady && !domain;
+        const [techs, result] = skip ? [[] as string[], null] : await Promise.all([
+          domain ? detectTechs(domain) : Promise.resolve([] as string[]),
+          USE_CRAWLER ? findDecisionMakers(
             {
               name,
               tradeName: company.trade_name ?? (company as any).tradeName ?? undefined,
@@ -254,15 +241,52 @@ export function startGarimpoWorker(): Worker {
               productDescription: persona.productDescription,
               sector:             sector ?? undefined,
             }
-          );
+          ) : Promise.resolve(null),
+        ]);
+        return { domain, resolved, techs, result };
+      };
+      const ahead = new Map<number, ReturnType<typeof research>>();
+      const LOOKAHEAD = 3;
 
+      for (const [index, company] of companies.entries()) {
+        for (let i = index; i < Math.min(index + LOOKAHEAD, companies.length); i++) {
+          if (ahead.has(i)) continue;
+          const job = research(companies[i]);
+          job.catch(() => {}); // o erro é tratado quando chega a vez da empresa
+          ahead.set(i, job);
+        }
+        companiesScanned++;
+        const name   = company.legal_name || company.trade_name || (company as any).name || (company as any).razao_social || "";
+        const cnpj   = company.cnpj ?? null;
+        const sector = persona.targetSectors?.[0] ?? company.sector ?? undefined;
+
+        try {
+
+        const { domain, resolved, techs, result } = await ahead.get(index)!;
+        ahead.delete(index);
+
+        // ── 2. Filtro de qualificação: SÓ empresa COM SITE ────────────────
+        // Empresa sem domínio resolvido = sem presença web. É de onde o crawler
+        // extrai celular/WhatsApp + e-mail verificado; sem site sobra só o fixo
+        // da RF (lição da base da Lia). Pula: não crawleia, não vira lead. Só
+        // aplica quando a resolução REALMENTE rodou (engineReady), pra não
+        // descartar tudo se o motor estiver fora.
+        if (engineReady && !domain) {
+          companiesSkippedNoSite++;
+          await db.update(garimpoRuns).set({ contactsFound, companiesScanned }).where(eq(garimpoRuns.id, runId));
+          await log(db, runId, `↷ ${name}: sem site — pulada (não qualifica)`);
+          continue;
+        }
+
+        // ── Crawler path (new modular Garimpo) — reversible via env flag ──
+        if (result) {
           if (result.status === "not_found") {
             await log(db, runId, `${name}: ${result.reason}`);
             for (const t of result.trace ?? []) await log(db, runId, `  ↳ ${t}`);
           } else {
             const top = result.decisionMakers[0]!;
             const rfFallback = top.sources.length === 1 && top.sources[0] === "rf_qsa";
-            await log(db, runId, `${name}: ${result.decisionMakers.length} decisor(es) via crawler${rfFallback ? " (RF — representante legal, fallback do cargo-alvo)" : ""} — melhor confiança: ${top.confidenceLevel}`);
+            await log(db, runId, `${name}: ${result.decisionMakers.length} ${rfFallback ? "sócio(s) ou administrador(es), cargo-alvo não localizado" : "decisor(es) no cargo-alvo"} — melhor confiança: ${top.confidenceLevel}`);
             // Funil camada por camada (transparência da execução no painel).
             for (const t of result.trace ?? []) await log(db, runId, `  ↳ ${t}`);
             for (const dm of result.decisionMakers.slice(0, 3)) {
@@ -348,7 +372,7 @@ export function startGarimpoWorker(): Worker {
                   }).catch(() => null);
 
                   if (paid?.status === "cap_reached") {
-                    await log(db, runId, `  ↳ teto mensal de enriquecimento externo atingido — seguindo com dado da RF`);
+                    await log(db, runId, `  ↳ teto mensal de enriquecimento externo atingido — seguindo com os dados públicos`);
                   }
                   enrichedPhones = paid?.phones.map((p) => p.number) ?? [];
                   enrichedEmails = paid?.emails.map((e) => e.address) ?? [];
@@ -372,6 +396,10 @@ export function startGarimpoWorker(): Worker {
                     enrichmentData: {
                       ...((cur?.enr as any) ?? {}),
                       ...(companyPhone ? { companyPhone } : {}),
+                      // Telefone geral da empresa, não da pessoa: o painel avisa.
+                      ...(!existing?.phone && phone && (usedCompanyPhone || (dm.phoneKind === "comercial_empresa" && phone === dm.phone)) ? { companyLinePhone: phone } : {}),
+                      // E-mail montado pelo padrão da empresa: o painel avisa que não foi verificado.
+                      ...(dm.emailConfidence === "baixa" && email === dm.email ? { unverifiedEmail: dm.email } : {}),
                       ...(enrichedPhones.length ? { enrichedPhones } : {}),
                       ...(enrichedEmails.length ? { enrichedEmails } : {}),
                       ...(existing?.phone ? {} : { phoneSource: phone
@@ -382,9 +410,9 @@ export function startGarimpoWorker(): Worker {
                   }).where(eq(contacts.id, contactId));
 
                   if (usedCompanyPhone) {
-                    await log(db, runId, `  ↳ ${dm.firstName} ${dm.lastName}: sem telefone pessoal — usando telefone público da empresa (RF)`);
+                    await log(db, runId, `  ↳ ${dm.firstName} ${dm.lastName}: sem telefone pessoal — usando telefone público da empresa`);
                   } else if (usedPaid) {
-                    await log(db, runId, `  ↳ ${dm.firstName} ${dm.lastName}: telefone/email complementado por fonte externa`);
+                    await log(db, runId, `  ↳ ${dm.firstName} ${dm.lastName}: telefone/email complementado`);
                   }
                 }
               }
@@ -423,7 +451,7 @@ export function startGarimpoWorker(): Worker {
           continue;
         }
 
-        await log(db, runId, `${name}: ${candidates.length} candidato(s) real(is) via ${candidates[0]!.source} — melhor aderência: ${candidates[0]!.adherenceScore}%`);
+        await log(db, runId, `${name}: ${candidates.length} candidato(s) real(is) — melhor aderência: ${candidates[0]!.adherenceScore}%`);
 
         // ── 5. For each candidate: match identity + find contacts ────────
         for (const candidate of candidates.slice(0, 3)) {

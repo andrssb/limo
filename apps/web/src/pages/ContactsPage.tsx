@@ -238,7 +238,12 @@ export function ContactsPage() {
                         )}
                       </td>
                       <td>{c.companyName ?? "—"}</td>
-                      <td>{c.email ?? "—"}</td>
+                      <td>
+                        {c.email ?? "—"}
+                        {c.email && c.enrichmentData?.unverifiedEmail === c.email && (
+                          <span title="Montado pelo padrão de e-mail da empresa. Confirme antes de enviar." style={{ fontSize: 11, color: "var(--yellow)", marginLeft: 6 }}>não verificado</span>
+                        )}
+                      </td>
                       <td>{tempBadge(c.temperature)}</td>
                       <td>{sourceBadge(c)}</td>
                       <td>{new Date(c.createdAt).toLocaleDateString("pt-BR")}</td>

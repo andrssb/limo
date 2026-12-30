@@ -64,7 +64,7 @@ Inclua de 8 a 15 variações. Sem explicações.`;
   try {
     const res = await groq.chat.completions.create({
       model:           MODELS.fast,
-      max_tokens:      400,
+      max_tokens:      1000,
       messages:        [{ role: "user", content: prompt }],
       response_format: { type: "json_object" },
     });
@@ -81,21 +81,35 @@ Inclua de 8 a 15 variações. Sem explicações.`;
 // ─── Adherence scoring ────────────────────────────────────────────────────────
 // How well does a found person's title match the target persona?
 
+// Nível hierárquico: sozinho não diz a área ("Diretor de TI" não é "Diretor Comercial").
+const LEVEL_WORD = /^(diretora?|director|gerente|manager|head|coordenadora?|coordinator|supervisora?|lider|lead|chief|officer|vice|presidente|president|vp|superintendente|executiv[oa]|senior|pleno|junior|sr|jr|geral|general|regional|nacional|of|de|do|da|e|and|the)$/;
+const JUNIOR_WORD = /\b(assistente|assistant|auxiliar|estagiari[oa]|estagio|intern|trainee|aprendiz|analista|analyst|vendedora?|atendente|secretari[oa]|promotora?|jr|junior)\b/;
+
+const words = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+
 export function scoreAdherence(
   foundTitle: string,
   expandedRoles: string[]
 ): number {
-  const ft = foundTitle.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const ft = words(foundTitle);
+  const roles = expandedRoles.map(words).filter(Boolean);
+  if (!ft || roles.length === 0) return 0;
+  if (roles.includes(ft)) return 100;
 
-  for (const role of expandedRoles) {
-    const rt = role.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-    if (ft === rt) return 100;                          // exact match
-    if (ft.includes(rt) || rt.includes(ft)) return 85;  // substring match
+  // Quem pediu diretor não quer o assistente do diretor.
+  if (JUNIOR_WORD.test(ft) && !JUNIOR_WORD.test(roles[0]!)) return 30;
+
+  // Palavras inteiras: "cto" não pode casar com "diretor" nem "cio" com "negocios".
+  const padded = ` ${ft} `;
+  const ftHasArea = ft.split(" ").some((w) => !LEVEL_WORD.test(w));
+  for (const rt of roles) {
+    if (padded.includes(` ${rt} `)) return 85;
+    if (ftHasArea && ` ${rt} `.includes(padded)) return 85;
   }
 
-  // Partial keyword overlap
-  const targetWords = expandedRoles[0]!.toLowerCase().split(/\s+/);
-  const overlap = targetWords.filter((w) => w.length > 3 && ft.includes(w)).length;
+  // Mesma área em outro nível ("Coordenador Comercial" para "Diretor Comercial").
+  const areas = new Set(roles.flatMap((r) => r.split(" ")).filter((w) => w.length > 3 && !LEVEL_WORD.test(w)));
+  const overlap = new Set(ft.split(" ").filter((w) => areas.has(w))).size;
   if (overlap > 0) return Math.min(40 + overlap * 15, 70);
 
   return 20; // found at company but role doesn't match well
@@ -203,7 +217,7 @@ Máximo 4 sugestões. Seja específico e prático para o contexto brasileiro.`;
   try {
     const res = await groq.chat.completions.create({
       model:           MODELS.fast,
-      max_tokens:      500,
+      max_tokens:      1200,
       messages:        [{ role: "user", content: prompt }],
       response_format: { type: "json_object" },
     });

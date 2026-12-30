@@ -13,6 +13,7 @@ import { promises as dns } from "dns";
 import { createHash } from "crypto";
 import { config } from "../../config.js";
 import { cacheGetJson, cacheSetJson } from "../../lib/cache.js";
+import { brandName } from "../enrichment/engine/company_brand.js";
 import { findDomainViaGooglePlaces } from "../enrichment/engine/web_search_enricher.js";
 
 const TTL = 60 * 24 * 3600; // 60 dias — empresa não troca de site toda hora
@@ -84,11 +85,34 @@ export function siteMatchesCompany(domain: string, names: Array<string | null | 
   return !hadStrong;
 }
 
+// Conferência rígida para a busca pela marca solta, que traz homônimos: o domínio
+// inteiro tem que ser feito de palavras do nome ou de ramo ("rockcontent" passa,
+// "rockinrio" não), e conter a primeira palavra forte.
+const DOMAIN_FILLER = "br|brasil|tech|tec|ti|it|group|grupo|online|oficial|sa|log|digital|data|software|sistemas|tecnologia|solucoes|servicos|consultoria|transportes|logistica|engenharia|construtora|industria|alimentos";
+export function siteIsBrandExactly(domain: string, names: Array<string | null | undefined>): boolean {
+  const label = domainLabel(domain);
+  return names.some((n) => {
+    const all = normalizeWords(n ?? "");
+    const strong = all.find((w) => w.length >= 3 && !WEAK_WORD.test(w) && !/^\d+$/.test(w));
+    if (!strong || !label.startsWith(strong)) return false;
+    const allowed = [...all.filter((w) => w.length >= 2), ...DOMAIN_FILLER.split("|")].join("|");
+    return new RegExp(`^(${allowed})+$`).test(label);
+  });
+}
+
 function extractDomain(url: string): string | null {
   try {
     const parsed = new URL(url.startsWith("http") ? url : `https://${url}`);
     return parsed.hostname.replace(/^www\./, "").toLowerCase() || null;
   } catch { return null; }
+}
+
+// "loja.algar.com.br" é da Algar, mas e-mail e contato moram em algar.com.br.
+export function rootDomain(domain: string | null): string | null {
+  if (!domain) return null;
+  const p = domain.split(".");
+  const keep = /^(com|net|org|ind|log|tur|eco|emp|srv|tec|art|inf|adv|eng|med|agr|coop|edu|gov|jus)$/.test(p[p.length - 2] ?? "") && p[p.length - 1]!.length === 2 ? 3 : 2;
+  return p.slice(-keep).join(".");
 }
 
 export function isOfficialDomain(domain: string): boolean {
@@ -118,9 +142,9 @@ async function domainIsLive(domain: string): Promise<boolean> {
 // Serper: "<nome fantasia>" <cidade> site oficial, tirando redes sociais.
 // Devolve `failed: true` quando o Serper não respondeu (429/5xx/timeout): aí o
 // resultado NÃO pode ir pro cache como "sem site" (ficaria 60 dias errado).
-async function findViaSerper(companyName: string, city?: string, names: Array<string | null | undefined> = [companyName]): Promise<{ domain: string | null; failed: boolean }> {
+async function findViaSerper(companyName: string, city?: string, names: Array<string | null | undefined> = [companyName], loose = false): Promise<{ domain: string | null; failed: boolean }> {
   if (!config.SERPER_API_KEY) return { domain: null, failed: false };
-  const q = `"${companyName.replace(/\b(ltda|eireli|s\/?a|me|epp)\b\.?/gi, "").replace(/[.,\s]+$/, "").trim()}"${city ? ` ${city}` : ""} site oficial -linkedin -facebook -instagram`;
+  const q = loose ? `${companyName}${city ? ` ${city}` : ""} site` : `"${companyName.replace(/\b(ltda|eireli|s\/?a|me|epp)\b\.?/gi, "").replace(/[.,\s]+$/, "").trim()}"${city ? ` ${city}` : ""} site oficial -linkedin -facebook -instagram`;
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
       const res = await fetch("https://google.serper.dev/search", {
@@ -138,8 +162,8 @@ async function findViaSerper(companyName: string, city?: string, names: Array<st
       const data: any = await res.json();
       const organic: any[] = Array.isArray(data?.organic) ? data.organic : [];
       for (const r of organic) {
-        const d = extractDomain(String(r?.link ?? ""));
-        if (d && isOfficialDomain(d) && siteMatchesCompany(d, names)) return { domain: d, failed: false };
+        const d = rootDomain(extractDomain(String(r?.link ?? "")));
+        if (d && isOfficialDomain(d) && (loose ? siteIsBrandExactly : siteMatchesCompany)(d, names)) return { domain: d, failed: false };
       }
       return { domain: null, failed: false };
     } catch {
@@ -159,7 +183,7 @@ export interface SiteResult {
 // (ou não deu pra confirmar) — é o que faz ela ser descartada do Descobrir.
 export async function findOfficialSite(
   companyName: string,
-  opts: { city?: string | null; state?: string | null; cnpj?: string | null; tradeName?: string | null } = {},
+  opts: { city?: string | null; state?: string | null; cnpj?: string | null; tradeName?: string | null; deep?: boolean } = {},
 ): Promise<SiteResult | null> {
   const name = (companyName || "").trim();
   if (!name) return null;
@@ -169,22 +193,35 @@ export async function findOfficialSite(
   const keySeed = opts.cnpj ? `cnpj:${opts.cnpj.replace(/\D/g, "")}` : `name:${name.toLowerCase()}`;
   // "site2:" = versão com conferência de nome; o cache antigo tinha diretórios.
   const cacheKey = `site2:${createHash("sha1").update(keySeed).digest("hex").slice(0, 32)}`;
-  const cached = await cacheGetJson<{ v: SiteResult | null }>(cacheKey);
-  if (cached) return cached.v;
+  const cached = await cacheGetJson<{ v: SiteResult | null; deep?: boolean }>(cacheKey);
+  // "Sem site" da busca simples não encerra a busca funda do Garimpo.
+  if (cached && (cached.v || !opts.deep || cached.deep)) {
+    const domain = rootDomain(cached.v?.domain ?? null);
+    return cached.v && domain ? { ...cached.v, domain, website: `https://${domain}` } : cached.v;
+  }
 
   const city = opts.city ?? undefined;
   const names = [name, opts.tradeName];
 
   // 1) Google Places (melhor sinal; só quando há chave)
-  let domain = await findDomainViaGooglePlaces(name, city).catch(() => null);
+  let domain = cached ? null : await findDomainViaGooglePlaces(name, city).catch(() => null);
   let source: SiteResult["source"] = "google_places";
 
   // 2) Serper (fallback / fonte atual)
   let lookupFailed = false;
-  if (!domain || !isOfficialDomain(domain)) {
+  if (!cached && (!domain || !isOfficialDomain(domain))) {
     const serper = await findViaSerper((opts.tradeName && opts.tradeName.trim()) || name, city, names);
     domain = serper.domain;
     lookupFailed = serper.failed;
+    source = "serper";
+  }
+
+  // 3) Só no Garimpo: segunda busca, pela marca curta sem aspas. A razão social
+  // entre aspas costuma trazer apenas diretórios de CNPJ.
+  if (opts.deep && !lookupFailed && !domain) {
+    const loose = await findViaSerper(brandName(name, opts.tradeName), city, names, true);
+    domain = loose.domain;
+    lookupFailed = loose.failed;
     source = "serper";
   }
 
@@ -194,6 +231,6 @@ export async function findOfficialSite(
   }
 
   // Falha da busca (limite/timeout) não vira "sem site" no cache.
-  if (result || !lookupFailed) await cacheSetJson(cacheKey, { v: result }, TTL);
+  if (result || !lookupFailed) await cacheSetJson(cacheKey, { v: result, deep: !!opts.deep }, TTL);
   return result;
 }

@@ -1,6 +1,5 @@
-import { createHash } from "crypto";
 import { config } from "../../../config.js";
-import { cacheGetJson, cacheSetJson } from "../../../lib/cache.js";
+import { fetchPage, renderMode, renderPage } from "../../crawler/render.js";
 import { scorePhone, classifyPhoneKind } from "./confidence_scorer.js";
 import { recordSources } from "./source_auditor.js";
 import type { PhoneSourceType, PhoneKind } from "./confidence_scorer.js";
@@ -15,30 +14,40 @@ function isMobilePhone(phone: string): boolean {
 
 // ─── Brazilian phone normalisation ────────────────────────────────────────────
 
-const RAW_PHONE_RE = /(?:\+?55[\s\-.]?)?(?:\(?\d{2}\)?\s*(?:9\s?)?\d{4}[\s\-.]?\d{4})/g;
-const WA_LINK_RE   = /(?:wa\.me|api\.whatsapp\.com\/send\?phone=|whatsapp\.com\/send\?phone=|wa\.link\/)[\s"']?(\+?[\d\s\-]+)/gi;
+// Número escrito como telefone: "(31) 3333-4444", "31 98888-7777", "+55 31 ...".
+// Dígitos corridos ficam de fora: em HTML costumam ser ID, data ou preço.
+const RAW_PHONE_RE = /(?<![\d.,\-/])(?:\+?55[\s\-.]?)?(?:\(0?\d{2}\)\s*|0?\d{2}[\s\-.]+)(?:9\s?)?\d{4}[\s\-.]?\d{4}(?![\d\-/])/g;
+const TEL_LINK_RE  = /href\s*=\s*["']tel:([^"']+)["']/gi;
+const WA_LINK_RE   = /(?:wa\.me\/|(?:api\.|web\.)?whatsapp\.com\/send\/?\?(?:[^"'\s]*?&(?:amp;)?)?phone=)(?:%2B|\+)?([\d\s\-]+)/gi;
 
+const DDDS = new Set("11 12 13 14 15 16 17 18 19 21 22 24 27 28 31 32 33 34 35 37 38 41 42 43 44 45 46 47 48 49 51 53 54 55 61 62 63 64 65 66 67 68 69 71 73 74 75 77 79 81 82 83 84 85 86 87 88 89 91 92 93 94 95 96 97 98 99".split(" "));
+
+/** Só devolve telefone brasileiro possível: DDD existente, celular com 9, fixo de 2 a 5. */
 export function normalisePhone(raw: string): string | null {
-  const digits = raw.replace(/\D/g, "");
-  if (digits.length < 10 || digits.length > 13) return null;
-  // Prefix with country code if missing
-  const withCC = digits.startsWith("55") ? digits : `55${digits}`;
-  return `+${withCC}`;
+  let d = raw.replace(/\D/g, "");
+  if (d.startsWith("55") && d.length >= 12) d = d.slice(2);
+  if (d.startsWith("0") && d.length >= 11) d = d.slice(1);
+  if (!DDDS.has(d.slice(0, 2))) return null;
+  const local = d.slice(2);
+  if (!/^(9\d{8}|[2-5]\d{7})$/.test(local) || /^(\d)\1+$/.test(local.slice(1))) return null;
+  return `+55${d}`;
 }
 
-function extractRawPhones(html: string): string[] {
-  return [...new Set((html.match(RAW_PHONE_RE) ?? []).map((p) => normalisePhone(p)).filter(Boolean) as string[])];
+export function extractRawPhones(html: string): string[] {
+  const links = [...html.matchAll(TEL_LINK_RE)].map((m) => decodeURIComponentSafe(m[1]!));
+  const text = html
+    .replace(/<(script|style|noscript|svg)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ");
+  return [...new Set([...links, ...(text.match(RAW_PHONE_RE) ?? [])].map(normalisePhone).filter((p): p is string => !!p))];
 }
 
-function extractWhatsAppLinks(html: string): string[] {
-  const found: string[] = [];
-  let m: RegExpExecArray | null;
-  const re = new RegExp(WA_LINK_RE.source, "gi");
-  while ((m = re.exec(html)) !== null) {
-    const phone = normalisePhone(m[1] ?? "");
-    if (phone) found.push(phone);
-  }
-  return [...new Set(found)];
+function decodeURIComponentSafe(s: string): string {
+  try { return decodeURIComponent(s); } catch { return s; }
+}
+
+export function extractWhatsAppLinks(html: string): string[] {
+  return [...new Set([...html.matchAll(WA_LINK_RE)].map((m) => normalisePhone(m[1] ?? "")).filter((p): p is string => !!p))];
 }
 
 // ─── Source 1 + 2 + 3: Official site via HTTP fetch ──────────────────────────
@@ -55,48 +64,6 @@ export interface PhoneResult {
   kind:            PhoneKind;
 }
 
-const FETCH_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
-
-async function fetchHtml(url: string): Promise<string | null> {
-  try {
-    const res = await fetch(url, {
-      headers: {
-        "User-Agent": FETCH_UA,
-        "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.5",
-      },
-      signal: AbortSignal.timeout(8000),
-      redirect: "follow",
-    });
-    if (!res.ok) return null;
-    const text = await res.text();
-    return text;
-  } catch { return null; }
-}
-
-const SCRAPFLY_HTML_TTL = 14 * 24 * 3600; // 14d — não re-gasta crédito
-
-// Render via Scrapfly (JS + proxy BR + anti-bot ASP). Retorna HTML CRU (preserva
-// o href do WhatsApp, que o texto limpo perderia). Cacheado 14d. Só na cascata,
-// quando o fetch cru não achou telefone (site SPA Wix/React renderizado por JS).
-async function fetchHtmlScrapfly(url: string): Promise<string | null> {
-  if (!config.SCRAPFLY_API_KEY) return null;
-  const cacheKey = `scrapfly:phone:${createHash("sha1").update(url).digest("hex").slice(0, 32)}`;
-  const cached = await cacheGetJson<string>(cacheKey);
-  if (cached != null) return cached || null;
-  try {
-    const api =
-      `https://api.scrapfly.io/scrape?key=${config.SCRAPFLY_API_KEY}` +
-      `&url=${encodeURIComponent(url)}&render_js=true&country=br&asp=true`;
-    const res = await fetch(api, { signal: AbortSignal.timeout(45_000) });
-    if (!res.ok) return null;
-    const j: any = await res.json();
-    const html = typeof j?.result?.content === "string" ? j.result.content : "";
-    await cacheSetJson(cacheKey, html, SCRAPFLY_HTML_TTL);
-    return html || null;
-  } catch { return null; }
-}
-
 export async function extractFromSite(domain: string): Promise<PhoneResult[]> {
   const results: PhoneResult[] = [];
 
@@ -109,10 +76,12 @@ export async function extractFromSite(domain: string): Promise<PhoneResult[]> {
     { url: `https://www.${domain}/contato`,    label: "contato"  as const },
   ];
 
-  for (const { url, label } of urlsToVisit) {
+  // Baixa em paralelo e lê na ordem de prioridade.
+  const htmls = await Promise.all(urlsToVisit.map(({ url }) => fetchPage(url)));
+  for (const [i, { url, label }] of urlsToVisit.entries()) {
     if (results.length >= 6) break;
 
-    const html = await fetchHtml(url);
+    const html = htmls[i]!.html;
     if (!html) continue;
 
     for (const phone of extractWhatsAppLinks(html)) {
@@ -151,8 +120,12 @@ export async function extractFromSite(domain: string): Promise<PhoneResult[]> {
   // renderiza e tenta de novo. É onde mora o WhatsApp comercial (= CELULAR), bem
   // melhor que o fixo da RF. Para na 1ª página que rende (máx 3 — controla crédito).
   if (results.length === 0) {
-    for (const url of [`https://${domain}`, `https://${domain}/contato`, `https://www.${domain}`]) {
-      const html = await fetchHtmlScrapfly(url);
+    // Abriu e não tem telefone no HTML cru, ou bloqueou: renderiza só a home (a
+    // mesma cópia que a busca de pessoas usa).
+    const home = `https://${domain}`;
+    const thinText = (htmls[0]!.html ?? "").replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").length < 1500;
+    for (const url of [home]) {
+      const html = await renderPage(url, renderMode(htmls[0]!.status, thinText));
       if (!html) continue;
       for (const phone of extractWhatsAppLinks(html)) {
         if (results.find((r) => r.phone === phone)) continue;

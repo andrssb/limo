@@ -16,12 +16,15 @@ import { pickVerifiedEmail } from "../enrichment/engine/email_verifier.js";
 import { classifyConfidence, multiSourceBoost } from "../enrichment/engine/confidence_scorer.js";
 import { recordSources } from "../enrichment/engine/source_auditor.js";
 import { findPeopleOnSite } from "./company_site.js";
-import { findLeadersViaSerp, findCompanyLinkedin, serperConfigured } from "../enrichment/engine/serper.js";
+import { brandName, companyKeys, roleAtCompany, hasWord, titleCase } from "../enrichment/engine/company_brand.js";
+import { findLeadersViaSerp, findCompanyLinkedinPage, serperConfigured } from "../enrichment/engine/serper.js";
 import { findSocios } from "../enrichment/engine/socios_finder.js";
 import type { CompanyRef, CrawlResult, DecisionMaker, EvidenceItem, PersonaQuery } from "./types.js";
 
 // Minimum overall confidence to report a person as "found".
 const PERSONA_MIN_SCORE = 50;
+// Pessoas entregues por empresa (o worker grava até 3).
+const MAX_DELIVERED = 3;
 // Base confidence by where the person came from.
 const SOURCE_BASE = { extension: 65, rf_qsa: 60, serp_linkedin: 58, company_site: 55 } as const;
 
@@ -63,7 +66,16 @@ export async function findDecisionMakers(
   // ── Company page do LinkedIn (nível empresa) ───────────────────────────────
   // Independe de achar decisor: é um sinal da própria empresa, útil pra pesquisa
   // manual e como ponto de partida pra pessoas. 1 crédito Serper, cacheado 30d.
-  const companyLinkedin = (await findCompanyLinkedin(company.name, company.tradeName).catch(() => null)) ?? undefined;
+  const page = await findCompanyLinkedinPage(company.name, company.tradeName).catch(() => null);
+  const companyLinkedin = page?.url;
+  // Nome usado nas buscas: o da página no LinkedIn, que é o que os funcionários
+  // põem no perfil; sem página, a marca curta.
+  const pageBrand = page?.name?.split(/\s+[-–|(]\s*|\s+agora\s+/i)[0]?.trim();
+  const ownKeys = companyKeys(company.name, company.tradeName);
+  const brand = pageBrand && pageBrand.split(/\s+/).length <= 3 && hasWord(pageBrand, ownKeys)
+    ? pageBrand
+    : brandName(company.name, company.tradeName);
+  const tokens = [...new Set([...ownKeys, ...companyKeys(brand)])];
   if (serperConfigured()) {
     trace.push(`LinkedIn da empresa: ${companyLinkedin ? companyLinkedin : "não encontrada"}`);
   }
@@ -132,7 +144,7 @@ export async function findDecisionMakers(
       },
     });
   }
-  trace.push(`Base própria (extensão): ${baseCandidates.length} pessoa(s)`);
+  trace.push(`Base de pessoas: ${baseCandidates.length} no cargo-alvo`);
 
   // ── Source 2: official site (team / about / leadership pages) ──────────────
   if (domain) {
@@ -158,14 +170,17 @@ export async function findDecisionMakers(
   // Lê o snippet do LinkedIn no Google ("Nome - Cargo - Empresa") sem abrir o
   // LinkedIn. Pega o cargo FUNCIONAL real (Diretor Financeiro/CRO/etc.) — o que
   // a RF QSA não tem. Fonte funcional: quando acha, dispensa o fallback RF.
-  const serpPeople = await findLeadersViaSerp(company.name, serpRoleTerms, company.city);
+  const serpPeople = await findLeadersViaSerp(brand, serpRoleTerms, company.city);
   let serpMatched = 0;
-  for (const p of serpPeople) {
-    const adherence = scoreAdherence(p.jobTitle, expandedRoles);
+  for (const found of serpPeople) {
+    const role = roleAtCompany(found, tokens);
+    if (!role) continue; // não prova que trabalha nesta empresa
+    const p = { ...found, jobTitle: role };
+    const adherence = scoreAdherence(role, expandedRoles);
     if (adherence < 40) continue; // cargo não bate com a persona
     serpMatched++;
     upsert({
-      firstName: p.firstName, lastName: p.lastName, jobTitle: p.jobTitle,
+      firstName: titleCase(p.firstName), lastName: titleCase(p.lastName), jobTitle: p.jobTitle,
       linkedinUrl: p.linkedinUrl, adherence, source: "serp_linkedin",
       evidence: {
         field: "persona", value: `${p.firstName} ${p.lastName} — ${p.jobTitle}`,
@@ -174,7 +189,7 @@ export async function findDecisionMakers(
     });
   }
   if (serperConfigured()) {
-    trace.push(`SERP/LinkedIn: ${serpPeople.length} candidato(s), ${serpMatched} no cargo-alvo`);
+    trace.push(`Perfis públicos de "${brand}": ${serpPeople.length} encontrado(s), ${serpMatched} no cargo-alvo`);
   }
 
   // ── Source 4: RF QSA (rf_socios) — sócios/administradores reais do CNPJ ─────
@@ -199,7 +214,7 @@ export async function findDecisionMakers(
       // representante legal passar o limiar mesmo com aderência baixa.
       const adherence = scoreAdherence(s.cargo, expandedRoles);
       upsert({
-        firstName: s.firstName, lastName: s.lastName, jobTitle: s.cargo,
+        firstName: titleCase(s.firstName), lastName: titleCase(s.lastName), jobTitle: s.cargo,
         adherence, source: "rf_qsa",
         evidence: {
           field: "persona",
@@ -208,14 +223,13 @@ export async function findDecisionMakers(
         },
       });
     }
-    trace.push(`RF QSA: ${sociosTried} sócio(s)-administrador(es) (fallback — cargo-alvo não achado nas fontes funcionais)`);
-  } else if (hasFunctionalCandidate) {
-    trace.push(`RF QSA: pulado (cargo-alvo já achado nas fontes funcionais)`);
+    trace.push(`Cargo-alvo não localizado: usando sócios e administradores (${sociosTried})`);
   }
 
   // ── Score, threshold, build decision-makers ────────────────────────────────
   const decisionMakers: DecisionMaker[] = [];
 
+  const scored: Array<{ c: WorkingCandidate; confidence: number }> = [];
   for (const c of byKey.values()) {
     let confidence: number = Math.max(
       c.sources.has("extension")     ? SOURCE_BASE.extension     : 0,
@@ -229,13 +243,19 @@ export async function findDecisionMakers(
     // Reward independent confirmation across sources.
     confidence = multiSourceBoost(confidence, c.sources.size);
 
-    if (confidence < PERSONA_MIN_SCORE) continue;
+    if (confidence >= PERSONA_MIN_SCORE) scored.push({ c, confidence });
+  }
+  // Contato só para quem vai ser entregue: cada pessoa custa verificação de e-mail.
+  scored.sort((a, b) => b.confidence - a.confidence || b.c.adherence - a.c.adherence);
 
+  // Telefone do site é da empresa: busca uma vez só, não por pessoa.
+  let companyPhones: ReturnType<typeof extractPhones> | undefined;
+  for (const { c, confidence } of scored.slice(0, MAX_DELIVERED)) {
     // ── Contact layer ────────────────────────────────────────────────────────
     let phone = c.phone;
     let phoneKind: DecisionMaker["phoneKind"];
     if (!phone && domain && company.companyId) {
-      const phones = await extractPhones({
+      companyPhones ??= extractPhones({
         entityId:    company.companyId,
         entityType:  "company",
         domain,
@@ -243,6 +263,7 @@ export async function findDecisionMakers(
         companyName: company.name,
         city:        company.city,
       }).catch(() => []);
+      const phones = await companyPhones;
       if (phones[0]) { phone = phones[0].phone; phoneKind = phones[0].kind; }
     }
 
@@ -285,7 +306,7 @@ export async function findDecisionMakers(
       : emailConfidence === "alta"  ? "verificado ✓ entregável"
       : emailConfidence === "media" ? "verificado (catch-all)"
       :                                "padrão não verificado";
-    trace.push(`${c.firstName} ${c.lastName}: e-mail ${emailLabel} · telefone ${phone ? "✓ " + (phoneKind ?? "") : "— (cairia no bureau)"}`);
+    trace.push(`${c.firstName} ${c.lastName}: e-mail ${emailLabel} · telefone ${phone ? "✓" : "não encontrado"}`);
 
     // Persist persona evidence for audit (only when we can link the company).
     if (company.companyId) {
@@ -311,10 +332,10 @@ export async function findDecisionMakers(
   if (decisionMakers.length === 0) {
     // Motivo informativo p/ diagnosticar o funil do Garimpo no log da run.
     const why = !company.cnpj
-      ? "empresa sem CNPJ (sem fallback RF)"
+      ? "empresa sem CNPJ"
       : sociosTried === 0
-        ? "sem sócios na base RF p/ este CNPJ"
-        : `${sociosTried} sócio(s) RF, mas cargo abaixo do limiar`;
+        ? "sem sócios cadastrados"
+        : `${sociosTried} sócio(s), com confiança abaixo do mínimo`;
     return { status: "not_found", reason: `Persona não encontrada (${why}).`, companyLinkedin, trace };
   }
   return { status: "found", decisionMakers, companyLinkedin, trace };

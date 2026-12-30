@@ -19,7 +19,13 @@ function norm(s: string): string {
 
 export function generateEmailCandidates(firstName: string, lastName: string, domain: string): string[] {
   const f  = norm(firstName);
-  const l  = norm(lastName);
+  // O padrão é nome.últimosobrenome: "Camilo Teixeira da Costa Filho" é camilo.costa,
+  // não camilo.teixeiradacostafilho.
+  const parts = lastName.split(/\s+/).map(norm).filter(Boolean);
+  const core  = parts.filter((p, i) => i === 0 || !/^(filho|junior|jr|neto|sobrinho|segundo)$/.test(p));
+  const l     = core[core.length - 1] ?? "";
+  if (!f) return [];
+  if (!l) return [`${f}@${domain}`];
   const fi = f[0] ?? "";
   const li = l[0] ?? "";
 

@@ -5,13 +5,10 @@
 // invent people. The matching excerpt is kept as evidence.
 
 import { groq, MODELS } from "../../lib/groq.js";
-import { config } from "../../config.js";
+import { fetchPage, renderMode, renderPage } from "./render.js";
 import { cacheGetJson, cacheSetJson } from "../../lib/cache.js";
 
 const SITE_CACHE_TTL = 14 * 24 * 3600; // 14 dias — evita re-render (crédito Scrapfly)
-
-const FETCH_UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
 // Pages most likely to list people, in priority order.
 const CANDIDATE_PATHS = [
@@ -26,7 +23,7 @@ const MAX_TEXT_PER_PAGE = 6000;
 // Texto cru abaixo disso = página provavelmente renderizada por JS (Wix/React) →
 // escala pro Scrapfly. Teto de chamadas Scrapfly por site = controle de crédito.
 const SPA_THIN_THRESHOLD = 300;
-const MAX_SCRAPFLY_PER_SITE = 3;
+const MAX_SCRAPFLY_PER_SITE = 2;
 
 export interface SitePerson {
   firstName: string;
@@ -55,43 +52,6 @@ function htmlToText(html: string): string {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, MAX_TEXT_PER_PAGE);
-}
-
-// Busca CRUA (grátis, rápida). Funciona na maioria dos sites server-rendered.
-async function fetchTextRaw(url: string): Promise<string | null> {
-  try {
-    const res = await fetch(url, {
-      headers: {
-        "User-Agent": FETCH_UA,
-        Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.5",
-      },
-      signal: AbortSignal.timeout(8000),
-      redirect: "follow",
-    });
-    if (!res.ok) return null;
-    return htmlToText(await res.text());
-  } catch {
-    return null;
-  }
-}
-
-// Render via Scrapfly (JS + proxy + anti-bot). Só na cascata, quando o cru volta
-// magro. Cobra crédito (render ~6, anti-bot ~30). Null se sem chave ou falha.
-async function fetchTextScrapfly(url: string): Promise<string | null> {
-  if (!config.SCRAPFLY_API_KEY) return null;
-  try {
-    const api =
-      `https://api.scrapfly.io/scrape?key=${config.SCRAPFLY_API_KEY}` +
-      `&url=${encodeURIComponent(url)}&render_js=true&country=br&asp=true`;
-    const res = await fetch(api, { signal: AbortSignal.timeout(20_000) });
-    if (!res.ok) return null;
-    const j: any = await res.json();
-    const html = j?.result?.content;
-    return typeof html === "string" && html ? htmlToText(html) : null;
-  } catch {
-    return null;
-  }
 }
 
 // Builds a short excerpt around the first occurrence of `name` in `text`.
@@ -152,16 +112,19 @@ export async function scanSite(domain: string): Promise<SiteFindings> {
   const pages: { url: string; text: string }[] = [];
   for (let i = 0; i < CANDIDATE_PATHS.length && pages.length < MAX_PAGES; i += 6) {
     const chunk = CANDIDATE_PATHS.slice(i, i + 6).map((path) => `https://${host}${path}`);
-    const texts = await Promise.all(chunk.map((url) => fetchTextRaw(url)));
-    // Cascata: cru primeiro; o que volta magro (SPA) escala pro Scrapfly, com teto, em paralelo.
+    const fetched = await Promise.all(chunk.map((url) => fetchPage(url)));
+    const texts = fetched.map((f) => (f.html ? htmlToText(f.html) : null));
+    // Cascata: cru primeiro; só o que abriu magro (SPA) ou foi bloqueado vai pro
+    // render pago, com teto por site.
     const thin = chunk
-      .map((url, k) => ({ url, k }))
-      .filter(({ k }) => !texts[k] || texts[k]!.length < SPA_THIN_THRESHOLD)
+      .map((url, k) => ({ url, k, mode: renderMode(fetched[k]!.status, (texts[k]?.length ?? 0) < SPA_THIN_THRESHOLD) }))
+      .filter(({ mode }) => mode !== "none")
       .slice(0, Math.max(0, MAX_SCRAPFLY_PER_SITE - scrapflyUsed));
-    const rendered = await Promise.all(thin.map(({ url }) => fetchTextScrapfly(url)));
+    scrapflyUsed += thin.length;
+    const rendered = await Promise.all(thin.map(({ url, mode }) => renderPage(url, mode)));
     thin.forEach(({ k }, j) => {
-      const r = rendered[j];
-      if (r && r.length > (texts[k]?.length ?? 0)) { scrapflyUsed++; texts[k] = r; }
+      const r = rendered[j] ? htmlToText(rendered[j]!) : "";
+      if (r.length > (texts[k]?.length ?? 0)) texts[k] = r;
     });
     chunk.forEach((url, k) => {
       const t = texts[k];

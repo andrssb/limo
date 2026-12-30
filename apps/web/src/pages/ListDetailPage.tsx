@@ -236,8 +236,18 @@ export function ListDetailPage() {
                           </td>
                           <td>{c.companyName ?? "—"}</td>
                           <td>{c.jobTitle ?? "—"}</td>
-                          <td>{c.email ?? "—"}</td>
-                          <td>{c.phone ?? "—"}</td>
+                          <td>
+                            {c.email ?? "—"}
+                            {c.email && c.enrichmentData?.unverifiedEmail === c.email && (
+                              <span title="Montado pelo padrão de e-mail da empresa. Confirme antes de enviar." style={{ fontSize: 11, color: "var(--yellow)", marginLeft: 6 }}>não verificado</span>
+                            )}
+                          </td>
+                          <td>
+                            {c.phone ?? "—"}
+                            {c.phone && c.enrichmentData?.companyLinePhone === c.phone && (
+                              <span style={{ fontSize: 11, color: "var(--text-muted)", marginLeft: 6 }}>da empresa</span>
+                            )}
+                          </td>
                           <td>
                             <button className="btn btn-ghost btn-sm" onClick={() => removeContact(c.id)} title="Remover da lista">
                               <UserMinus size={13} />

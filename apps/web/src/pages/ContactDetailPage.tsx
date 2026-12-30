@@ -217,12 +217,18 @@ export function ContactDetailPage() {
                 <div style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 8 }}>
                   <span style={{ color: "var(--text-muted)", width: 14, display: "inline-flex" }}><Mail size={13} /></span>
                   <a href={`mailto:${contact.email}`} style={{ color: "var(--green-dim)" }}>{contact.email}</a>
+                  {contact.email && contact.enrichmentData?.unverifiedEmail === contact.email && (
+                    <span title="Montado pelo padrão de e-mail da empresa. Confirme antes de enviar." style={{ fontSize: 11, color: "var(--yellow)", marginLeft: 6 }}>não verificado</span>
+                  )}
                 </div>
               )}
               {contact.phone && (
                 <div style={{ fontSize: 12.5, display: "flex", alignItems: "center", gap: 8 }}>
                   <span style={{ color: "var(--text-muted)", width: 14, display: "inline-flex" }}><Phone size={13} /></span>
                   <span style={{ color: "var(--blue)" }}>{contact.phone}</span>
+                  {contact.enrichmentData?.companyLinePhone === contact.phone && (
+                    <span style={{ fontSize: 11, color: "var(--text-muted)" }}>da empresa</span>
+                  )}
                 </div>
               )}
               {contact.linkedinUrl && (
