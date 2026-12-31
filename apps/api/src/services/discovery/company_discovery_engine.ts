@@ -102,7 +102,7 @@ function employeeRangeToSizes(range: string): string[] {
 // ─── Source from local CNPJ DB ────────────────────────────────────────────────
 
 // Porte do maior para o menor (a base RF usa DEMAIS = média + grande).
-const SIZE_RANK = sql`CASE company_size
+export const SIZE_RANK = sql`CASE company_size
   WHEN 'GRANDE' THEN 0 WHEN 'DEMAIS' THEN 1 WHEN 'MEDIO' THEN 2
   WHEN 'EPP' THEN 3 WHEN 'ME' THEN 4 WHEN 'MEI' THEN 5 ELSE 6 END`;
 

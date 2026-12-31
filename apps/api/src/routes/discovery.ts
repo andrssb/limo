@@ -9,6 +9,7 @@ import { inspectSite, normalizeDomain } from "../services/discovery/site_inspect
 import { findOfficialSite, isOfficialDomain } from "../services/discovery/site_finder.js";
 import { SECTOR_SLUGS } from "../services/discovery/sector_cnae_mapper.js";
 import { getCompanyProfile, getCompanyPeople } from "../services/discovery/company_profile.js";
+import { aiFiltersSchema, AiListError, planAiList, searchByAiFilters } from "../services/discovery/ai_list.js";
 
 const searchSchema = z.object({
   sector:        z.string().min(1),
@@ -37,6 +38,31 @@ export async function discoveryRoutes(fastify: FastifyInstance): Promise<void> {
       companies,
       total: companies.length,
     };
+  });
+
+  // POST /discovery/ai-plan — a pessoa descreve a lista e a IA devolve os critérios.
+  fastify.post("/discovery/ai-plan", async (request, reply) => {
+    const { teamId } = request.user as any;
+    const { description } = z.object({ description: z.string().trim().min(10).max(3000) }).parse(request.body);
+    try {
+      return { plan: await planAiList(description, teamId) };
+    } catch (e) {
+      if (e instanceof AiListError) return reply.code(e.statusCode).send({ message: e.message });
+      throw e;
+    }
+  });
+
+  // POST /discovery/ai-search — empresas da base para os critérios (não gasta IA,
+  // então ligar e desligar grupos na tela é livre).
+  fastify.post("/discovery/ai-search", async (request, reply) => {
+    const filters = aiFiltersSchema.parse(request.body);
+    try {
+      const companies = await searchByAiFilters(filters);
+      return { companies, total: companies.length };
+    } catch (e) {
+      if (e instanceof AiListError) return reply.code(e.statusCode).send({ message: e.message });
+      throw e;
+    }
   });
 
   // GET /discovery/sectors — setores que o Descobrir entende (sugestões do campo)

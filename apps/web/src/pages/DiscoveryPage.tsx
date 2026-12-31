@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiFetch, cachedGet } from "../lib/api";
-import { Search, Loader2, Users, MapPin, TrendingUp, Building2, Save, ChevronRight } from "lucide-react";
+import { Search, Loader2, Users, MapPin, TrendingUp, Building2, Save, ChevronRight, Sparkles } from "lucide-react";
 
 const UF_OPTIONS = [
   "AC","AL","AM","AP","BA","CE","DF","ES","GO","MA","MG","MS","MT",
@@ -38,6 +38,46 @@ interface Company {
   revenue_confidence:   number;
   confidence:           Record<string, number>;
   sources:              Record<string, string>;
+  sector?:              string | null;
+}
+
+interface AiPlan {
+  summary:  string;
+  warnings: string[];
+  groups:   { name: string; reason: string; cnaes: { code: string; description: string }[] }[];
+  filters: {
+    states: string[]; cities: string[]; sizes: string[];
+    capitalMin: number | null; capitalMax: number | null;
+    openedFrom: string | null; openedTo: string | null;
+    requirePhone: boolean; requireEmail: boolean; limit: number;
+  };
+}
+
+const SIZE_LABEL: Record<string, string> = {
+  micro: "até 10 funcionários", pequena: "11 a 50 funcionários", media_grande: "acima de 50 funcionários",
+};
+
+const AI_EXAMPLES = [
+  "Sou de uma transportadora de carga aérea. Quero empresas de Minas Gerais que fabricam ou distribuem produtos caros, compactos e frágeis, como equipamento médico e eletrônicos. Nada de carga pesada.",
+  "Vendo sistema de agendamento. Quero 200 clínicas de fisioterapia e odontologia em Belo Horizonte e Contagem, com telefone.",
+];
+
+// Filtros que a IA entendeu, em português, para a pessoa conferir.
+function describeFilters(f: AiPlan["filters"]): string[] {
+  const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+  const day = (d: string) => d.split("-").reverse().join("/");
+  return [
+    f.cities.length ? f.cities.join(", ") : "",
+    f.states.length ? f.states.join(", ") : "Brasil todo",
+    f.sizes.length ? f.sizes.map((s) => SIZE_LABEL[s] ?? s).join(" ou ") : "Qualquer porte",
+    f.capitalMin != null ? `Capital a partir de ${brl(f.capitalMin)}` : "",
+    f.capitalMax != null ? `Capital até ${brl(f.capitalMax)}` : "",
+    f.openedFrom ? `Abertas desde ${day(f.openedFrom)}` : "",
+    f.openedTo ? `Abertas até ${day(f.openedTo)}` : "",
+    f.requirePhone ? "Com telefone" : "",
+    f.requireEmail ? "Com e-mail" : "",
+    `Até ${f.limit} empresas`,
+  ].filter(Boolean);
 }
 
 function ConfidenceBadge({ value }: { value: number }) {
@@ -66,7 +106,13 @@ export function DiscoveryPage() {
   const [onlyWithSite, setOnlyWithSite] = useState(false);
   const [sectors, setSectors] = useState<string[]>([]);
   const [searchError, setSearchError] = useState("");
-  const [mode, setMode] = useState<"sector" | "name">("sector");
+  const [mode, setMode] = useState<"sector" | "name" | "ai">("sector");
+
+  // Lista com IA
+  const [aiText, setAiText] = useState("");
+  const [aiPlan, setAiPlan] = useState<AiPlan | null>(null);
+  const [aiOff, setAiOff]   = useState<number[]>([]);   // grupos desligados pela pessoa
+  const [aiStep, setAiStep] = useState<"" | "plan" | "search">("");
 
   // Save-to-list state
   const [lists, setLists] = useState<any[]>([]);
@@ -168,6 +214,56 @@ export function DiscoveryPage() {
     }
   }
 
+  async function runAiSearch(plan: AiPlan, off: number[]) {
+    setAiStep("search");
+    const groups = plan.groups
+      .filter((_, i) => !off.includes(i))
+      .map((g) => ({ name: g.name, cnaes: g.cnaes.map((c) => c.code) }));
+    const res = await apiFetch<{ companies: Company[]; total: number }>("/discovery/ai-search", {
+      method: "POST",
+      body: JSON.stringify({ ...plan.filters, groups }),
+    });
+    setResults(res.companies);
+    setTotal(res.total);
+  }
+
+  // Com `off`, refaz só a busca (grupos ligados e desligados), sem chamar a IA de novo.
+  async function searchWithAi(off?: number[]) {
+    setMode("ai");
+    setLoading(true);
+    setSearched(true);
+    setDisplayCount(50);
+    setSaveMsg("");
+    setSearchError("");
+    try {
+      if (off && aiPlan) {
+        setAiOff(off);
+        await runAiSearch(aiPlan, off);
+        return;
+      }
+      setAiPlan(null);
+      setAiOff([]);
+      setResults([]); setTotal(0);
+      setAiStep("plan");
+      const { plan } = await apiFetch<{ plan: AiPlan }>("/discovery/ai-plan", {
+        method: "POST",
+        body: JSON.stringify({ description: aiText.trim() }),
+      });
+      setAiPlan(plan);
+      if (plan.groups.length === 0) {
+        setSearchError("Não deu para montar a lista com essa descrição. Conte que tipo de empresa você procura, ou o que você vende e para quem.");
+        return;
+      }
+      await runAiSearch(plan, []);
+    } catch (err: any) {
+      setResults([]); setTotal(0);
+      setSearchError(err?.message ?? "Erro na busca");
+    } finally {
+      setLoading(false);
+      setAiStep("");
+    }
+  }
+
   const displayName = (c: Company) => c.trade_name || c.legal_name;
 
   return (
@@ -175,11 +271,103 @@ export function DiscoveryPage() {
       <div className="topbar">
         <div>
           <div className="page-title">Descobrir Empresas</div>
-          <div className="page-subtitle">Ache uma empresa pelo nome ou monte uma lista por setor, estado e porte</div>
+          <div className="page-subtitle">Descreva a lista que você quer, ache uma empresa pelo nome ou busque por setor</div>
         </div>
       </div>
 
       <div className="content" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <div className="card">
+          <div className="card-title" style={{ marginBottom: 4, display: "flex", alignItems: "center", gap: 6 }}>
+            <Sparkles size={15} style={{ color: "var(--green-dim)" }} /> Montar lista com IA
+          </div>
+          <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 10 }}>
+            Descreva com as suas palavras: o que você vende, que tipo de empresa procura, onde, de que tamanho e o que não quer.
+          </div>
+          <form onSubmit={(e) => { e.preventDefault(); searchWithAi(); }}>
+            <textarea
+              className="form-input"
+              aria-label="Descrição da lista"
+              style={{ width: "100%", height: "auto", minHeight: 92, padding: "10px 12px", resize: "vertical", lineHeight: 1.5 }}
+              placeholder={`Ex.: ${AI_EXAMPLES[0]}`}
+              value={aiText}
+              maxLength={3000}
+              onChange={(e) => setAiText(e.target.value)}
+            />
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginTop: 8, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: "var(--text-muted)" }}>
+                Exemplos:
+                {AI_EXAMPLES.map((ex, i) => (
+                  <button key={i} type="button" className="btn btn-secondary btn-sm" title={ex} onClick={() => setAiText(ex)}>
+                    {i === 0 ? "Carga aérea" : "Clínicas em BH"}
+                  </button>
+                ))}
+              </div>
+              <button className="btn btn-primary" type="submit" disabled={loading || aiText.trim().length < 10}>
+                {aiStep === "plan" ? <><Loader2 size={14} className="spin" /> Entendendo o pedido...</>
+                  : aiStep === "search" ? <><Loader2 size={14} className="spin" /> Buscando empresas...</>
+                  : <><Sparkles size={14} /> Gerar lista</>}
+              </button>
+            </div>
+          </form>
+
+          {mode === "ai" && aiPlan && (
+            <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 10 }}>
+              {aiPlan.summary && <div style={{ fontSize: 13 }}><b>O que a IA entendeu:</b> {aiPlan.summary}</div>}
+              {aiPlan.groups.length > 0 && (
+                <>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {describeFilters(aiPlan.filters).map((f) => (
+                      <span key={f} style={{ fontSize: 11.5, padding: "3px 8px", borderRadius: 4, border: "1px solid var(--border)", color: "var(--text-secondary)" }}>{f}</span>
+                    ))}
+                  </div>
+                  <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                    Desmarque um grupo que não combina e a lista se atualiza. Para mudar região ou porte, ajuste a descrição e gere de novo.
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                    {aiPlan.groups.map((g, i) => {
+                      const on = !aiOff.includes(i);
+                      const lastOn = on && aiOff.length === aiPlan.groups.length - 1;
+                      return (
+                        <label key={i} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12.5, opacity: on ? 1 : 0.55, cursor: "pointer" }}>
+                          <input
+                            type="checkbox"
+                            checked={on}
+                            disabled={loading || lastOn}
+                            style={{ marginTop: 2 }}
+                            onChange={() => searchWithAi(on ? [...aiOff, i] : aiOff.filter((x) => x !== i))}
+                          />
+                          <span title={g.cnaes.map((c) => c.description).join("\n")}>
+                            <b>{g.name}</b>
+                            {g.reason && <span style={{ color: "var(--text-muted)" }}>: {g.reason}</span>}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+              {!loading && total > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  style={{ alignSelf: "flex-start" }}
+                  onClick={() => document.getElementById("discovery-results")?.scrollIntoView({ behavior: "smooth" })}
+                >
+                  Ver {total === 1 ? "a empresa encontrada" : `as ${total} empresas`} <ChevronRight size={12} />
+                </button>
+              )}
+              {aiPlan.warnings.length > 0 && (
+                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                  <b>Vale saber</b>
+                  <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+                    {aiPlan.warnings.map((w, i) => <li key={i}>{w}</li>)}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
         <div className="card">
           <form onSubmit={searchByName} style={{ display: "flex", gap: 10, alignItems: "end" }}>
             <div style={{ flex: 1 }}>
@@ -248,11 +436,13 @@ export function DiscoveryPage() {
         </div>
 
         {searched && !loading && (
-          <div className="card">
+          <div className="card" id="discovery-results">
             {results.length === 0 ? (
               <div className="empty">
                 {searchError || (mode === "name"
                   ? "Nenhuma empresa ativa com esse nome. Tente o nome fantasia, só uma parte do nome ou o CNPJ."
+                  : mode === "ai"
+                  ? "Nenhuma empresa da base atende a esses critérios. Tente ampliar a região, o porte ou a descrição."
                   : "Nenhuma empresa encontrada. Tente outro setor ou tire o filtro de estado/porte.")}
               </div>
             ) : (
@@ -352,6 +542,10 @@ export function DiscoveryPage() {
 
                       {/* Data row */}
                       <div style={{ display: "flex", gap: 20, marginTop: 8, flexWrap: "wrap" }}>
+                        {mode === "ai" && c.sector && (
+                          <span style={{ fontSize: 11, color: "var(--green-dim)", background: "var(--green-bg)", padding: "1px 6px", borderRadius: 3 }}>{c.sector}</span>
+                        )}
+
                         {/* Employees */}
                         <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 11 }}>
                           <Users size={11} style={{ color: "var(--text-muted)" }} />
