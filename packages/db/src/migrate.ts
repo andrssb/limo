@@ -55,6 +55,7 @@ const MIGRATIONS = [
   "0038_disc_companies_size_rank_idx",
   "0039_team_invites_email_role",
   "0040_disc_companies_nome_trgm_idx",
+  "0041_disc_companies_cnae4_cnpj_idx",
 ];
 
 async function migrate() {

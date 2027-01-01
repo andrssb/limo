@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sanitizePlan, normalizeCity, aiFiltersSchema, interleave, isSettled } from "./ai_list.js";
+import { sanitizePlan, normalizeCity, aiFiltersSchema, interleave, isSettled, oncePerCompany } from "./ai_list.js";
 
 const available = new Set(["2651500", "4645101"]);
 
@@ -39,9 +39,21 @@ test("resposta sem formato esperado vira plano vazio", () => {
 test("cidade no formato da base", () => assert.equal(normalizeCity(" São  José dos Campos"), "SAO JOSE DOS CAMPOS"));
 
 test("grupos se revezam, maiores primeiro, e o grupo que acaba cede o lugar", () => {
-  const c = (id: string, grp: number, size_rank: number, capital: number | null) => ({ id, grp, size_rank, capital });
+  const c = (id: string, grp: number, size_rank: number, capital: number | null) => ({ id, root: id, branch: "0001", grp, size_rank, capital });
   const out = interleave([c("a2", 0, 1, 5), c("a1", 0, 1, 9), c("a3", 0, 3, 99), c("b1", 1, 4, null)], 4);
   assert.deepEqual(out.map((x) => x.id), ["a1", "b1", "a2", "a3"]);
   assert.equal(isSettled([500, 500], 1000), true);
   assert.equal(isSettled([1000, 10], 1000), false);
+});
+
+test("cada empresa aparece uma vez: grupo mais aderente e, nele, a matriz", () => {
+  const c = (id: string, root: string, branch: string, grp: number) => ({ id, root, branch, grp, size_rank: 1, capital: 1 });
+  const out = oncePerCompany([c("f2", "A", "0002", 0), c("m", "A", "0001", 0), c("o", "A", "0001", 1), c("b", "B", "0009", 1)]);
+  assert.deepEqual(out.map((x) => x.id).sort(), ["b", "m"]);
+});
+
+test("avisa só quando a abertura pedida é depois da última carga", () => {
+  const plan = (d: string) => sanitizePlan({ grupos: [{ nome: "S", codigos: ["4645101"] }], aberta_de: d }, available).warnings.length;
+  assert.equal(plan("2026-01-01"), 0);
+  assert.equal(plan("2027-01-01"), 1);
 });

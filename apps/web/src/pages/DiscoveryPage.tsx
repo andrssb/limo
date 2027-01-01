@@ -384,7 +384,7 @@ export function DiscoveryPage() {
             </button>
           </form>
           <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginTop: 6 }}>
-            Busca nome fantasia e razão social de todas as empresas ativas da Receita. O filtro de estado abaixo também vale aqui.
+            Busca nome fantasia e razão social das empresas ativas da Receita, com matriz e filiais (sem MEI). O filtro de estado abaixo também vale aqui.
           </div>
         </div>
 

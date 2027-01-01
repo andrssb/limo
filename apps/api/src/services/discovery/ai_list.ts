@@ -5,7 +5,7 @@ import { z } from "zod";
 import { anthropic, CLAUDE_ENABLED, CLAUDE_MODELS } from "../../lib/anthropic.js";
 import { cacheGetJson, cacheSetJson } from "../../lib/cache.js";
 import { getRedis } from "../../lib/redis.js";
-import { buildFromLocalRow, SIZE_RANK, type DiscoveredCompany } from "./company_discovery_engine.js";
+import { buildFromLocalRow, CNPJ_BRANCH, CNPJ_ROOT, SIZE_RANK, type DiscoveredCompany } from "./company_discovery_engine.js";
 import { CNAE_CATALOG } from "./cnae_catalog.js";
 
 // Lista com IA: a pessoa descreve a lista com as palavras dela e a IA traduz em
@@ -25,9 +25,8 @@ const DEFAULT_AI_LIST = 300;
 const MAX_GROUPS = 8;
 const MAX_CODES  = 40;
 const DAILY_LIMIT_PER_TEAM = 60;
-// A carga em massa da base para aqui; depois só entraram importações pontuais.
-// Atualizar quando a base for recarregada.
-const BASE_OPENED_UNTIL = "2020-07-31";
+// Última carga da base (arquivo da Receita de dez/2026). Atualizar a cada recarga.
+const BASE_OPENED_UNTIL = "2026-11-30";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => {
   const t = new Date(`${d}T00:00:00Z`);
@@ -100,6 +99,7 @@ Filtros: preencha só o que o usuário pediu ou deixou claro. Não invente restr
 - estados: siglas. Região vira a lista das siglas dela. cidades: só se ele citar cidade; região metropolitana vira as cidades principais dela. Sempre informe também o estado das cidades.
 - portes: micro (até 10 funcionários), pequena (11 a 50), media_grande (acima de 50). Vazio = qualquer porte.
 - capital_min e capital_max, em reais, refinam o porte media_grande. Aproximação: 51 a 100 funcionários = 360 mil a 2 milhões; 101 a 200 = 2 a 10 milhões; 201 a 500 = 10 a 50 milhões; 501 a 1000 = 50 a 200 milhões; acima de 1000 = mais de 200 milhões. "Sem gigantes" = capital_max 200000000. Se usar essa aproximação, avise que o tamanho é estimado.
+- A base não tem microempreendedor individual (MEI). Se o usuário pedir MEI ou autônomos, diga em avisos.
 - quantidade: só se ele disser quantas empresas quer.
 
 avisos: frases curtas sobre partes do pedido que esta busca não consegue filtrar (faturamento exato, tecnologia usada, se exporta, se tem filial, volume de frete etc.) ou que você precisou interpretar. Lista vazia se não houver.
@@ -169,8 +169,8 @@ export function sanitizePlan(raw: any, available: Set<string>): AiListPlan {
   const warnings = list(raw?.avisos).map((a) => text(a, 300)).filter(Boolean).slice(0, 6);
   const openedFrom = date(raw?.aberta_de);
   const openedTo   = date(raw?.aberta_ate);
-  if ((openedTo ?? "9999") > BASE_OPENED_UNTIL && openedFrom) {
-    warnings.unshift(`Nossa base tem poucas empresas abertas depois de julho de 2020, então a lista pode vir curta ou vazia.`);
+  if (openedFrom && openedFrom > BASE_OPENED_UNTIL) {
+    warnings.unshift(`Nossa base vai até o começo de dezembro de 2026, então a lista pode vir curta ou vazia.`);
   }
   return {
     summary:  text(raw?.resumo, 600),
@@ -205,7 +205,7 @@ export async function planAiList(description: string, teamId: string): Promise<A
   const today = new Date().toISOString().slice(0, 10);
   const norm  = description.replace(/\s+/g, " ").trim();
   // A data entra na chave porque "abertas no último ano" depende do dia.
-  const cacheKey = `ailist:plan:v1:${createHash("sha256").update(`${today}|${norm.toLowerCase()}`).digest("hex")}`;
+  const cacheKey = `ailist:plan:v2:${createHash("sha256").update(`${today}|${norm.toLowerCase()}`).digest("hex")}`;
   const cached = await cacheGetJson<AiListPlan>(cacheKey);
   if (cached) return cached;
 
@@ -259,7 +259,7 @@ const TIERS: { sizes: string[]; rest?: boolean }[] = [
   { sizes: ["ME", "MEI"], rest: true },   // rest: inclui porte não informado
 ];
 
-export interface Candidate { id: string; grp: number; size_rank: number; capital: number | null }
+export interface Candidate { id: string; root: string; branch: string; grp: number; size_rank: number; capital: number | null }
 
 // Os grupos se revezam, senão o que tem mais empresas grandes tomaria a lista toda.
 export function interleave(cands: Candidate[], limit: number): Candidate[] {
@@ -275,6 +275,17 @@ export function interleave(cands: Candidate[], limit: number): Candidate[] {
     for (const g of groups) if (i < g.length && out.length < limit) out.push(g[i]!);
   }
   return out;
+}
+
+// A mesma empresa pode vir por mais de uma atividade (matriz num código, filial em
+// outro): fica uma só, no grupo mais aderente e, dentro dele, a matriz.
+export function oncePerCompany(cands: Candidate[]): Candidate[] {
+  const best = new Map<string, Candidate>();
+  for (const c of cands) {
+    const b = best.get(c.root);
+    if (!b || c.grp < b.grp || (c.grp === b.grp && c.branch < b.branch)) best.set(c.root, c);
+  }
+  return [...best.values()];
 }
 
 // A lista já está decidida quando o revezamento a completa antes de esgotar
@@ -296,7 +307,7 @@ export async function searchByAiFilters(f: AiFilters): Promise<DiscoveredCompany
   try {
     return await getDb().transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL statement_timeout = '25s'`);
-      const cands: Candidate[] = [];
+      let cands: Candidate[] = [];
       for (const tier of TIERS) {
         const sizes = wanted.length ? tier.sizes.filter((s) => wanted.includes(s)) : tier.sizes;
         if (sizes.length === 0) continue;
@@ -305,9 +316,11 @@ export async function searchByAiFilters(f: AiFilters): Promise<DiscoveredCompany
           : sql`AND company_size = ANY(${textArray(sizes)})`;
         const rows: any[] = await tx.execute(sql`
           WITH alvo(code, grp) AS (VALUES ${pairs})
-          SELECT alvo.grp, x.id, x.size_rank, x.capital_social
+          SELECT alvo.grp, x.id, x.root, x.branch, x.size_rank, x.capital_social
           FROM alvo CROSS JOIN LATERAL (
-            SELECT id, ${SIZE_RANK} AS size_rank, capital_social
+            SELECT * FROM (
+            SELECT DISTINCT ON (${CNPJ_ROOT}) id, ${CNPJ_ROOT} AS root, ${CNPJ_BRANCH} AS branch,
+                   ${SIZE_RANK} AS size_rank, capital_social
             FROM disc_companies
             WHERE registration_status = 'ATIVA'
               AND left(main_cnae, 4) = left(alvo.code, 4)
@@ -321,13 +334,16 @@ export async function searchByAiFilters(f: AiFilters): Promise<DiscoveredCompany
               ${f.openedTo ? sql`AND opening_date <= ${f.openedTo}::date` : sql``}
               ${f.requirePhone ? sql`AND coalesce(public_phone, '') <> ''` : sql``}
               ${f.requireEmail ? sql`AND coalesce(public_email, '') <> ''` : sql``}
+            ORDER BY ${CNPJ_ROOT}, ${CNPJ_BRANCH}
+            ) uma
             ORDER BY size_rank, capital_social DESC NULLS LAST, id
             LIMIT ${f.limit}
           ) x
         `);
         for (const r of rows) {
-          cands.push({ id: r.id, grp: Number(r.grp), size_rank: Number(r.size_rank), capital: r.capital_social == null ? null : Number(r.capital_social) });
+          cands.push({ id: r.id, root: r.root, branch: r.branch, grp: Number(r.grp), size_rank: Number(r.size_rank), capital: r.capital_social == null ? null : Number(r.capital_social) });
         }
+        cands = oncePerCompany(cands);
         const counts = new Map<number, number>();
         for (const c of cands) counts.set(c.grp, (counts.get(c.grp) ?? 0) + 1);
         if (counts.size === groupCount && isSettled([...counts.values()], f.limit)) break;

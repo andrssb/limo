@@ -106,6 +106,12 @@ export const SIZE_RANK = sql`CASE company_size
   WHEN 'GRANDE' THEN 0 WHEN 'DEMAIS' THEN 1 WHEN 'MEDIO' THEN 2
   WHEN 'EPP' THEN 3 WHEN 'ME' THEN 4 WHEN 'MEI' THEN 5 ELSE 6 END`;
 
+// Raiz do CNPJ ("00.000.000"): igual para a matriz e todas as filiais. COLLATE "C"
+// deixa a ordenação bem mais barata.
+export const CNPJ_ROOT = sql`(left(coalesce(cnpj, id::text), 10) COLLATE "C")`;
+// Entre os estabelecimentos que passaram no filtro, a matriz (0001) vem primeiro.
+export const CNPJ_BRANCH = sql`(substr(coalesce(cnpj, ''), 12, 4) COLLATE "C")`;
+
 async function searchLocalBase(params: {
   cnaes:         string[];
   state?:        string;
@@ -123,11 +129,13 @@ async function searchLocalBase(params: {
     // 1) Escolhe os ids pelo índice parcial disc_companies_ativa_cnae4_size_state_idx
     //    (cnae4, porte, UF + capital), sem passar pela view. 2) Só então busca as
     //    colunas completas na view para os N escolhidos.
+    // Uma linha por empresa (raiz do CNPJ): sem isso as filiais de uma rede só
+    // ocupavam a lista inteira. Com filtro de UF, entra a filial daquela UF.
     // Ordem: MAIORES primeiro. O antigo `ORDER BY company_size DESC` era alfabético
     // (NAO_INFORMADO > ME > EPP > DEMAIS) e trazia as MENORES primeiro.
     const rows: any[] = await db.execute(sql`
-      WITH top AS (
-        SELECT id, ${SIZE_RANK} AS size_rank, capital_social
+      WITH uma AS (
+        SELECT DISTINCT ON (${CNPJ_ROOT}) id, ${SIZE_RANK} AS size_rank, capital_social
         FROM disc_companies
         WHERE registration_status = 'ATIVA'
           AND left(main_cnae, 4) = ANY(ARRAY[${sql.join(params.cnaes.map((c) => sql`${c}`), sql`, `)}]::text[])
@@ -135,9 +143,9 @@ async function searchLocalBase(params: {
           ${params.companySizes && params.companySizes.length > 0
             ? sql`AND company_size = ANY(ARRAY[${sql.join(params.companySizes.map((s) => sql`${s}`), sql`, `)}]::text[])`
             : sql``}
-        ORDER BY size_rank, capital_social DESC NULLS LAST
-        LIMIT ${params.limit}
-      )
+        ORDER BY ${CNPJ_ROOT}, ${CNPJ_BRANCH}
+      ),
+      top AS (SELECT * FROM uma ORDER BY size_rank, capital_social DESC NULLS LAST LIMIT ${params.limit})
       SELECT cs.id, cs.cnpj, cs.legal_name, cs.trade_name, cs.state, cs.city,
              cs.company_size, cs.capital_social, cs.main_cnae,
              cs.sector, cs.opening_date, cs.public_phone, cs.public_email,
