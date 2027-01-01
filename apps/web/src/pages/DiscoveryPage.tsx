@@ -523,7 +523,7 @@ export function DiscoveryPage() {
             </button>
           </form>
           <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginTop: 6 }}>
-            Busca nome fantasia e razão social das empresas ativas, com matriz e filiais (sem MEI). Empresas em recuperação judicial ou falidas ficam fora de todas as buscas. O filtro de estado abaixo também vale aqui.
+            Busca nome fantasia e razão social das empresas ativas, com matriz e filiais (sem MEI). Empresas em recuperação judicial ou extrajudicial e falidas ficam fora de todas as buscas. O filtro de estado abaixo também vale aqui.
           </div>
         </div>
 
@@ -579,7 +579,7 @@ export function DiscoveryPage() {
             {results.length === 0 ? (
               <div className="empty">
                 {searchError || (mode === "name"
-                  ? "Nenhuma empresa disponível com esse nome ou CNPJ. Tente o nome fantasia ou só uma parte do nome. Empresas em recuperação judicial ou falidas não aparecem."
+                  ? "Nenhuma empresa disponível com esse nome ou CNPJ. Tente o nome fantasia ou só uma parte do nome. Empresas em recuperação judicial ou extrajudicial e falidas não aparecem."
                   : mode === "ai"
                   ? "Nenhuma empresa da base atende a esses critérios. Tente ampliar a região, o porte ou a descrição."
                   : "Nenhuma empresa encontrada. Tente outro setor ou tire o filtro de estado/porte.")}
