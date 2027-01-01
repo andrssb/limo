@@ -523,7 +523,7 @@ export function DiscoveryPage() {
             </button>
           </form>
           <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginTop: 6 }}>
-            Busca nome fantasia e razão social das empresas ativas da Receita, com matriz e filiais (sem MEI). Empresas em recuperação judicial ou falidas ficam fora de todas as buscas. O filtro de estado abaixo também vale aqui.
+            Busca nome fantasia e razão social das empresas ativas, com matriz e filiais (sem MEI). Empresas em recuperação judicial ou falidas ficam fora de todas as buscas. O filtro de estado abaixo também vale aqui.
           </div>
         </div>
 
@@ -634,7 +634,7 @@ export function DiscoveryPage() {
 
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, padding: "9px 12px", borderRadius: 8, background: "rgba(22,163,74,0.08)", border: "1px solid rgba(22,163,74,0.25)", fontSize: 12.5 }}>
                   <Users size={14} style={{ color: "var(--green-dim)", flexShrink: 0 }} />
-                  <span>Clique numa empresa para abrir a ficha: dados da Receita, sócios e as <b>pessoas com cargo</b> que trabalham lá.</span>
+                  <span>Clique numa empresa para abrir a ficha: dados cadastrais, sócios e as <b>pessoas com cargo</b> que trabalham lá.</span>
                 </div>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
