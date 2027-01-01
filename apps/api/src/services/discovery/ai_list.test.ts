@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sanitizePlan, normalizeCity, aiFiltersSchema, interleave, isSettled, oncePerCompany, directSpeech } from "./ai_list.js";
+import { sanitizePlan, normalizeCity, aiFiltersSchema, interleave, isSettled, oncePerCompany, directSpeech, dropLimitation } from "./ai_list.js";
 import { sanitizeReview, spread } from "./ai_review.js";
 
 const available = new Set(["2651500", "4645101"]);
@@ -61,6 +61,7 @@ test("avisa só quando a abertura pedida é depois da última carga", () => {
 
 test("a IA fala com a pessoa, não sobre ela", () => {
   assert.equal(directSpeech("O usuário busca clínicas. Em BH, a usuária quer as maiores."), "Você busca clínicas. Em BH, você quer as maiores.");
+  assert.equal(dropLimitation("Você quer times de SDR. Como a base não permite filtrar por isso, montei uma lista de tecnologia."), "Você quer times de SDR. Montei uma lista de tecnologia.");
   assert.equal(directSpeech("Vendem para o usuário final"), "Vendem para o usuário final");
 });
 

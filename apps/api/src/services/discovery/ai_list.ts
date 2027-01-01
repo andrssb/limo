@@ -157,6 +157,12 @@ export function directSpeech(s: string): string {
     at === 0 || /[.!?]\s*$/.test(s.slice(0, at)) ? "Você" : "você");
 }
 
+// "Como a base não permite filtrar X, montei uma lista..." vira "Montei uma lista...":
+// a limitação já aparece nos avisos.
+export function dropLimitation(s: string): string {
+  return s.replace(/(^|[.!?]\s+)Como (?:a base |a busca |esta busca )?não [^,.]*,\s*(\p{L})/giu, (_m, before: string, c: string) => before + c.toUpperCase());
+}
+
 // A saída da IA nunca vai crua para a busca: tudo é conferido aqui.
 export function sanitizePlan(raw: any, available: Set<string>): AiListPlan {
   const used = new Set<string>();
@@ -182,7 +188,7 @@ export function sanitizePlan(raw: any, available: Set<string>): AiListPlan {
     warnings.unshift(`Nossa base vai até o começo de dezembro de 2026, então a lista pode vir curta ou vazia.`);
   }
   return {
-    summary:  directSpeech(text(raw?.resumo, 600)),
+    summary:  dropLimitation(directSpeech(text(raw?.resumo, 600))),
     warnings,
     groups,
     filters: {
@@ -214,7 +220,7 @@ export async function planAiList(description: string, teamId: string): Promise<A
   const today = new Date().toISOString().slice(0, 10);
   const norm  = description.replace(/\s+/g, " ").trim();
   // A data entra na chave porque "abertas no último ano" depende do dia.
-  const cacheKey = `ailist:plan:v4:${createHash("sha256").update(`${today}|${norm.toLowerCase()}`).digest("hex")}`;
+  const cacheKey = `ailist:plan:v5:${createHash("sha256").update(`${today}|${norm.toLowerCase()}`).digest("hex")}`;
   const cached = await cacheGetJson<AiListPlan>(cacheKey);
   if (cached) return cached;
 

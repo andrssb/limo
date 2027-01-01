@@ -52,7 +52,7 @@ const TOOL = {
         type: "array",
         items: {
           type: "object",
-          properties: { numero: { type: "integer" }, motivo: { type: "string", description: "Até 12 palavras" } },
+          properties: { numero: { type: "integer" }, motivo: { type: "string", description: "Até 12 palavras, sem repetir o nome da empresa" } },
           required: ["numero", "motivo"],
         },
       },
@@ -100,7 +100,7 @@ export function sanitizeReview(raw: any, rows: { id: string; name: string }[]): 
 
 export async function reviewAiList(description: string, ids: string[], teamId: string): Promise<AiListReview> {
   const norm = description.replace(/\s+/g, " ").trim();
-  const cacheKey = `ailist:review:v2:${createHash("sha256").update(`${norm}|${ids.join(",")}`).digest("hex")}`;
+  const cacheKey = `ailist:review:v3:${createHash("sha256").update(`${norm}|${ids.join(",")}`).digest("hex")}`;
   const cached = await cacheGetJson<AiListReview>(cacheKey);
   if (cached) return cached;
   if (!CLAUDE_ENABLED) throw new AiListError("A análise com IA está indisponível agora.", 503);
