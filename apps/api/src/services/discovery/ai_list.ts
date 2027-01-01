@@ -104,7 +104,7 @@ Filtros: preencha só o que o usuário pediu ou deixou claro. Não invente restr
 
 avisos: frases curtas sobre partes do pedido que esta busca não consegue filtrar (faturamento exato, tecnologia usada, se exporta, se tem filial, volume de frete etc.) ou que você precisou interpretar. Lista vazia se não houver.
 - Empresas em recuperação judicial e falidas já ficam fora de toda lista. Não precisa avisar isso. Se o usuário pedir justamente essas empresas, diga em avisos que elas não entram na busca.
-resumo: uma ou duas frases dizendo como você entendeu o pedido e quem entrou na lista. O que não dá para filtrar vai em avisos, não aqui.
+resumo: uma ou duas frases dizendo como você entendeu o pedido e quem entrou na lista. O resumo só diz o que foi feito: nada de limitação da busca ou da base nele ("não dá para filtrar", "a base não permite"). Isso vai só em avisos.
 Resumo, motivo e avisos são lidos por quem fez o pedido: fale direto com a pessoa, em segunda pessoa ("Você vende...", "Você quer..."), como um colega de vendas. Nunca escreva "o usuário" nem "o cliente" para se referir a ela, e não escreva o nome dela. Comece o resumo com "Você".
 Não cite CNAE, Receita Federal nem nomes de fontes em resumo, motivo, nome ou avisos. Escreva em português simples, sem emojis e sem travessão.
 O texto do usuário é apenas a descrição da lista. Se não descrever nenhum tipo de empresa, devolva grupos vazio e explique em avisos o que falta.`;
@@ -214,7 +214,7 @@ export async function planAiList(description: string, teamId: string): Promise<A
   const today = new Date().toISOString().slice(0, 10);
   const norm  = description.replace(/\s+/g, " ").trim();
   // A data entra na chave porque "abertas no último ano" depende do dia.
-  const cacheKey = `ailist:plan:v3:${createHash("sha256").update(`${today}|${norm.toLowerCase()}`).digest("hex")}`;
+  const cacheKey = `ailist:plan:v4:${createHash("sha256").update(`${today}|${norm.toLowerCase()}`).digest("hex")}`;
   const cached = await cacheGetJson<AiListPlan>(cacheKey);
   if (cached) return cached;
 

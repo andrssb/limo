@@ -33,7 +33,8 @@ Como avaliar:
 - fora_do_perfil: somente empresas que claramente não combinam com o pedido, pelo número da linha e com motivo curto. Exemplos: gigante quando se pediu empresa pequena, órgão público, holding sem operação, concorrente de quem vende, ramo diferente do pedido. Na dúvida, não aponte. No máximo ${MAX_MISFITS}, começando pelas mais evidentes.
 - nivel: alta (a grande maioria combina e dá para contatar), media (serve, mas precisa de limpeza ou ajuste), baixa (boa parte não combina ou falta contato).
 - conclusao: uma ou duas frases com o veredito e o principal motivo.
-- pontos_fortes e riscos: até 3 frases curtas cada, específicas desta lista. Use os NÚMEROS informados, sem criar outros.
+- pontos_fortes e riscos: até 3 frases curtas cada, de até 25 palavras, específicas desta lista. As únicas quantidades permitidas são as informadas em NÚMEROS: não conte nem estime quantas empresas têm outra característica.
+- O número da linha serve só para o campo numero. A pessoa não vê esses números: em conclusao, pontos_fortes e riscos, cite no máximo 2 ou 3 empresas pelo nome, nunca pelo número.
 - descricao_melhor: se a lista melhoraria com outro pedido, reescreva o pedido completo, pronto para colar, em primeira pessoa. Peça só o que a busca sabe filtrar: atividade, estado, cidade, tamanho, capital, data de abertura, ter telefone ou e-mail. Vazio se não precisar.
 
 Limites: você só tem dados cadastrais. Não sabe se a empresa tem time de vendas, qual o faturamento real ou se ela vai responder. Não prometa taxa de resposta nem de conversão. O tamanho é estimado.
@@ -72,7 +73,9 @@ export function spread<T>(items: T[], max: number): T[] {
 }
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? directSpeech(v.trim()).slice(0, max) : "");
-const phrases = (v: unknown) => (Array.isArray(v) ? v.map((x) => str(x, 300)).filter(Boolean).slice(0, 3) : []);
+// "(como as de números 7, 12, 17)": a pessoa não vê o número da linha.
+const dropLineNumbers = (s: string) => s.replace(/,?\s*\((?:por exemplo|como|ex\.?:?)[^()]*?\d+(?:\s*(?:,|e)\s*\d+)+[^()]*\)/gi, "");
+const phrases = (v: unknown) => (Array.isArray(v) ? v.map((x) => str(typeof x === "string" ? dropLineNumbers(x) : x, 400)).filter(Boolean).slice(0, 3) : []);
 
 export function sanitizeReview(raw: any, rows: { id: string; name: string }[]): Omit<AiListReview, "reviewed" | "stats"> | null {
   const verdict = str(raw?.conclusao, 600);
@@ -97,7 +100,7 @@ export function sanitizeReview(raw: any, rows: { id: string; name: string }[]): 
 
 export async function reviewAiList(description: string, ids: string[], teamId: string): Promise<AiListReview> {
   const norm = description.replace(/\s+/g, " ").trim();
-  const cacheKey = `ailist:review:v1:${createHash("sha256").update(`${norm}|${ids.join(",")}`).digest("hex")}`;
+  const cacheKey = `ailist:review:v2:${createHash("sha256").update(`${norm}|${ids.join(",")}`).digest("hex")}`;
   const cached = await cacheGetJson<AiListReview>(cacheKey);
   if (cached) return cached;
   if (!CLAUDE_ENABLED) throw new AiListError("A análise com IA está indisponível agora.", 503);

@@ -67,10 +67,10 @@ test("a IA fala com a pessoa, não sobre ela", () => {
 test("análise só aponta empresa que está na lista, uma vez cada", () => {
   const rows = [{ id: "a", name: "A" }, { id: "b", name: "B" }];
   const r = sanitizeReview({
-    nivel: "media", conclusao: "O usuário tem uma boa lista.", pontos_fortes: ["x"], riscos: "nada", descricao_melhor: " ",
+    nivel: "media", conclusao: "O usuário tem uma boa lista.", pontos_fortes: ["Há bons nomes (como 7, 12 e 17) na lista (em BH)"], riscos: "nada", descricao_melhor: " ",
     fora_do_perfil: [{ numero: 2, motivo: "gigante" }, { numero: 2, motivo: "de novo" }, { numero: 3, motivo: "não existe" }, { numero: 0, motivo: "z" }, null],
   }, rows);
-  assert.deepEqual(r, { level: "media", verdict: "Você tem uma boa lista.", strengths: ["x"], risks: [], misfits: [{ id: "b", name: "B", reason: "gigante" }], betterDescription: null });
+  assert.deepEqual(r, { level: "media", verdict: "Você tem uma boa lista.", strengths: ["Há bons nomes na lista (em BH)"], risks: [], misfits: [{ id: "b", name: "B", reason: "gigante" }], betterDescription: null });
   assert.equal(sanitizeReview({ nivel: "otima", conclusao: "x" }, rows), null);
 });
 
