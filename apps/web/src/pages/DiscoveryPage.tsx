@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { apiFetch, cachedGet } from "../lib/api";
+import { apiFetch, cachedGet, getStoredUser } from "../lib/api";
 import { Search, Loader2, Users, MapPin, TrendingUp, Building2, Save, ChevronRight, Sparkles } from "lucide-react";
 
 const UF_OPTIONS = [
@@ -51,6 +51,29 @@ interface AiPlan {
     openedFrom: string | null; openedTo: string | null;
     requirePhone: boolean; requireEmail: boolean; limit: number;
   };
+}
+
+interface AiReview {
+  level:       "alta" | "media" | "baixa";
+  verdict:     string;
+  strengths:   string[];
+  risks:       string[];
+  misfits:     { id: string; name: string; reason: string }[];
+  betterDescription: string | null;
+  reviewed:    number;
+  stats:       { total: number; phone: number; email: number; noContact: number };
+}
+
+const REVIEW_LEVEL: Record<AiReview["level"], { label: string; color: string; bg: string }> = {
+  alta:  { label: "Efetividade alta",  color: "#16a34a", bg: "rgba(22,163,74,0.1)" },
+  media: { label: "Efetividade média", color: "#b45309", bg: "rgba(217,119,6,0.12)" },
+  baixa: { label: "Efetividade baixa", color: "#dc2626", bg: "rgba(220,38,38,0.1)" },
+};
+
+// "Você busca..." vira "Nome, você busca...". O nome fica só na tela, não vai para a IA.
+function callByName(name: string, s: string): string {
+  if (!name) return s;
+  return `${name}, ${/^(Você|A|O|As|Os|Essa|Esta|Sua|Seu|Boa|Dá|Uma|Um)(?=\s)/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s}`;
 }
 
 const SIZE_LABEL: Record<string, string> = {
@@ -114,6 +137,15 @@ export function DiscoveryPage() {
   const [aiOff, setAiOff]   = useState<number[]>([]);   // grupos desligados pela pessoa
   const [aiStep, setAiStep] = useState<"" | "plan" | "search">("");
 
+  const [firstName] = useState<string>(() => String(getStoredUser()?.name ?? "").trim().split(/\s+/)[0] ?? "");
+
+  // Análise da lista pela IA
+  const [review, setReview] = useState<AiReview | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+  const [aiDescription, setAiDescription] = useState("");   // pedido que gerou a lista na tela
+  const reviewRun = useRef(0);                               // descarta análise de uma lista que já mudou
+
   // Save-to-list state
   const [lists, setLists] = useState<any[]>([]);
   const [selectedListId, setSelectedListId] = useState("");
@@ -132,6 +164,41 @@ export function DiscoveryPage() {
     loadLists();
     cachedGet<{ sectors: string[] }>("/discovery/sectors").then((r) => setSectors(r.sectors)).catch(() => {});
   }, []);
+
+  function clearReview() {
+    reviewRun.current++;
+    setReview(null);
+    setReviewing(false);
+    setReviewError("");
+  }
+
+  async function analyzeList(description: string, companies: Company[]) {
+    const ids = companies.map((c) => c.id).filter((id): id is string => !!id);
+    clearReview();
+    if (ids.length === 0) return;
+    const run = reviewRun.current;
+    setReviewing(true);
+    try {
+      const { review: r } = await apiFetch<{ review: AiReview }>("/discovery/ai-review", {
+        method: "POST",
+        body: JSON.stringify({ description, ids }),
+      });
+      if (run === reviewRun.current) setReview(r);
+    } catch (err: any) {
+      if (run === reviewRun.current) setReviewError(err?.message ?? "Não deu para analisar a lista agora.");
+    } finally {
+      if (run === reviewRun.current) setReviewing(false);
+    }
+  }
+
+  // Tira da lista na tela (e do que será salvo) as empresas apontadas pela análise.
+  function removeFromList(ids: string[]) {
+    const left = results.filter((c) => !c.id || !ids.includes(c.id));
+    setResults(left);
+    setTotal(left.length);
+    setSaveMsg("");
+    setReview((r) => r && { ...r, misfits: r.misfits.filter((m) => !ids.includes(m.id)) });
+  }
 
   async function saveToList() {
     setSaving(true);
@@ -164,6 +231,7 @@ export function DiscoveryPage() {
     e?.preventDefault();
     if (!sector.trim()) return;
     setMode("sector");
+    clearReview();
     setLoading(true);
     setSearched(true);
     setDisplayCount(50);
@@ -195,6 +263,7 @@ export function DiscoveryPage() {
     const q = nameQuery.trim();
     if (q.length < 2) return;
     setMode("name");
+    clearReview();
     setLoading(true);
     setSearched(true);
     setDisplayCount(50);
@@ -225,11 +294,13 @@ export function DiscoveryPage() {
     });
     setResults(res.companies);
     setTotal(res.total);
+    return res.companies;
   }
 
   // Com `off`, refaz só a busca (grupos ligados e desligados), sem chamar a IA de novo.
   async function searchWithAi(off?: number[]) {
     setMode("ai");
+    clearReview();
     setLoading(true);
     setSearched(true);
     setDisplayCount(50);
@@ -245,16 +316,19 @@ export function DiscoveryPage() {
       setAiOff([]);
       setResults([]); setTotal(0);
       setAiStep("plan");
+      const description = aiText.trim();
+      setAiDescription(description);
       const { plan } = await apiFetch<{ plan: AiPlan }>("/discovery/ai-plan", {
         method: "POST",
-        body: JSON.stringify({ description: aiText.trim() }),
+        body: JSON.stringify({ description }),
       });
       setAiPlan(plan);
       if (plan.groups.length === 0) {
         setSearchError("Não deu para montar a lista com essa descrição. Conte que tipo de empresa você procura, ou o que você vende e para quem.");
         return;
       }
-      await runAiSearch(plan, []);
+      const companies = await runAiSearch(plan, []);
+      void analyzeList(description, companies);   // a lista já aparece; a análise chega depois
     } catch (err: any) {
       setResults([]); setTotal(0);
       setSearchError(err?.message ?? "Erro na busca");
@@ -312,7 +386,7 @@ export function DiscoveryPage() {
 
           {mode === "ai" && aiPlan && (
             <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid var(--border)", display: "flex", flexDirection: "column", gap: 10 }}>
-              {aiPlan.summary && <div style={{ fontSize: 13 }}><b>O que a IA entendeu:</b> {aiPlan.summary}</div>}
+              {aiPlan.summary && <div style={{ fontSize: 13 }}><b>O que eu entendi:</b> {callByName(firstName, aiPlan.summary)}</div>}
               {aiPlan.groups.length > 0 && (
                 <>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -356,6 +430,71 @@ export function DiscoveryPage() {
                   Ver {total === 1 ? "a empresa encontrada" : `as ${total} empresas`} <ChevronRight size={12} />
                 </button>
               )}
+              {!loading && total > 0 && !review && (
+                reviewing ? (
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "var(--text-muted)" }}>
+                    <Loader2 size={13} className="spin" /> Analisando a efetividade da lista. Você já pode ver as empresas.
+                  </div>
+                ) : (
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 12 }}>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => analyzeList(aiDescription, results)}>
+                      <Sparkles size={12} /> Analisar a efetividade desta lista
+                    </button>
+                    {reviewError && <span style={{ color: "var(--red)" }}>{reviewError}</span>}
+                  </div>
+                )
+              )}
+              {!loading && review && (
+                <div style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "12px 14px", background: "var(--bg-surface)", display: "flex", flexDirection: "column", gap: 8, fontSize: 12.5 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <b style={{ fontSize: 13 }}>Análise da lista</b>
+                    <span style={{ fontSize: 11.5, fontWeight: 600, padding: "2px 8px", borderRadius: 4, color: REVIEW_LEVEL[review.level].color, background: REVIEW_LEVEL[review.level].bg }}>
+                      {REVIEW_LEVEL[review.level].label}
+                    </span>
+                  </div>
+                  <div>{callByName(firstName, review.verdict)}</div>
+                  <div style={{ color: "var(--text-muted)" }}>
+                    De {review.stats.total} empresas: {review.stats.phone} com telefone, {review.stats.email} com e-mail e {review.stats.noContact} sem nenhum contato na base.
+                    {review.reviewed < review.stats.total && ` Li uma amostra de ${review.reviewed}, espalhada pela lista.`}
+                  </div>
+                  {review.strengths.length > 0 && (
+                    <div><b>O que ajuda</b><ul style={{ margin: "3px 0 0", paddingLeft: 18 }}>{review.strengths.map((s, i) => <li key={i}>{s}</li>)}</ul></div>
+                  )}
+                  {review.risks.length > 0 && (
+                    <div><b>O que atrapalha</b><ul style={{ margin: "3px 0 0", paddingLeft: 18 }}>{review.risks.map((s, i) => <li key={i}>{s}</li>)}</ul></div>
+                  )}
+                  {review.misfits.length > 0 && (
+                    <div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <b>{review.misfits.length === 1 ? "1 empresa parece" : `${review.misfits.length} empresas parecem`} fora do perfil</b>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => removeFromList(review.misfits.map((m) => m.id))}>
+                          {review.misfits.length === 1 ? "Tirar da lista" : "Tirar todas da lista"}
+                        </button>
+                      </div>
+                      <div style={{ maxHeight: 190, overflowY: "auto", marginTop: 6, display: "flex", flexDirection: "column", gap: 4 }}>
+                        {review.misfits.map((m) => (
+                          <div key={m.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
+                            <span><Link to={`/discovery/company/${m.id}`} target="_blank" className="company-link">{m.name}</Link>{m.reason && <span style={{ color: "var(--text-muted)" }}>: {m.reason}</span>}</span>
+                            <button type="button" className="btn btn-secondary btn-sm" aria-label={`Tirar ${m.name} da lista`} onClick={() => removeFromList([m.id])}>Tirar</button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {review.betterDescription && (
+                    <div>
+                      <b>Um pedido que pode trazer uma lista melhor</b>
+                      <div style={{ margin: "3px 0 6px", color: "var(--text-secondary)" }}>{review.betterDescription}</div>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setAiText(review.betterDescription!); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+                        Usar esse pedido
+                      </button>
+                    </div>
+                  )}
+                  <div style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
+                    Análise feita pelos dados cadastrais e pelo nome das empresas. Ela não prevê quem vai responder.
+                  </div>
+                </div>
+              )}
               {aiPlan.warnings.length > 0 && (
                 <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
                   <b>Vale saber</b>
@@ -384,7 +523,7 @@ export function DiscoveryPage() {
             </button>
           </form>
           <div style={{ fontSize: 11.5, color: "var(--text-muted)", marginTop: 6 }}>
-            Busca nome fantasia e razão social das empresas ativas da Receita, com matriz e filiais (sem MEI). O filtro de estado abaixo também vale aqui.
+            Busca nome fantasia e razão social das empresas ativas da Receita, com matriz e filiais (sem MEI). Empresas em recuperação judicial ou falidas ficam fora de todas as buscas. O filtro de estado abaixo também vale aqui.
           </div>
         </div>
 
@@ -440,7 +579,7 @@ export function DiscoveryPage() {
             {results.length === 0 ? (
               <div className="empty">
                 {searchError || (mode === "name"
-                  ? "Nenhuma empresa ativa com esse nome. Tente o nome fantasia, só uma parte do nome ou o CNPJ."
+                  ? "Nenhuma empresa disponível com esse nome ou CNPJ. Tente o nome fantasia ou só uma parte do nome. Empresas em recuperação judicial ou falidas não aparecem."
                   : mode === "ai"
                   ? "Nenhuma empresa da base atende a esses critérios. Tente ampliar a região, o porte ou a descrição."
                   : "Nenhuma empresa encontrada. Tente outro setor ou tire o filtro de estado/porte.")}

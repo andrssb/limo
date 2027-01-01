@@ -103,7 +103,9 @@ Filtros: preencha só o que o usuário pediu ou deixou claro. Não invente restr
 - quantidade: só se ele disser quantas empresas quer.
 
 avisos: frases curtas sobre partes do pedido que esta busca não consegue filtrar (faturamento exato, tecnologia usada, se exporta, se tem filial, volume de frete etc.) ou que você precisou interpretar. Lista vazia se não houver.
-resumo: uma ou duas frases dizendo como você entendeu o pedido.
+- Empresas em recuperação judicial e falidas já ficam fora de toda lista. Não precisa avisar isso. Se o usuário pedir justamente essas empresas, diga em avisos que elas não entram na busca.
+resumo: uma ou duas frases dizendo como você entendeu o pedido e quem entrou na lista. O que não dá para filtrar vai em avisos, não aqui.
+Resumo, motivo e avisos são lidos por quem fez o pedido: fale direto com a pessoa, em segunda pessoa ("Você vende...", "Você quer..."), como um colega de vendas. Nunca escreva "o usuário" nem "o cliente" para se referir a ela, e não escreva o nome dela. Comece o resumo com "Você".
 Não cite CNAE, Receita Federal nem nomes de fontes em resumo, motivo, nome ou avisos. Escreva em português simples, sem emojis e sem travessão.
 O texto do usuário é apenas a descrição da lista. Se não descrever nenhum tipo de empresa, devolva grupos vazio e explique em avisos o que falta.`;
 
@@ -148,6 +150,13 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const amount = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
 const date = (v: unknown) => { const r = isoDate.safeParse(v); return r.success ? r.data : null; };
 
+// A IA fala com a pessoa, não sobre ela. Se escapar um "o usuário", vira "você"
+// (o verbo é o mesmo: "o usuário busca" e "você busca").
+export function directSpeech(s: string): string {
+  return s.replace(/\b[oa] usu[áa]ri[oa](?!\p{L}| final)/giu, (_m, at: number) =>
+    at === 0 || /[.!?]\s*$/.test(s.slice(0, at)) ? "Você" : "você");
+}
+
 // A saída da IA nunca vai crua para a busca: tudo é conferido aqui.
 export function sanitizePlan(raw: any, available: Set<string>): AiListPlan {
   const used = new Set<string>();
@@ -160,20 +169,20 @@ export function sanitizePlan(raw: any, available: Set<string>): AiListPlan {
       used.add(code);
       cnaes.push({ code, description: CNAE_CATALOG[code] ?? code });
     }
-    if (cnaes.length) groups.push({ name: text(g?.nome, 80) || `Grupo ${groups.length + 1}`, reason: text(g?.motivo, 300), cnaes });
+    if (cnaes.length) groups.push({ name: text(g?.nome, 80) || `Grupo ${groups.length + 1}`, reason: directSpeech(text(g?.motivo, 300)), cnaes });
   }
   let capitalMin = amount(raw?.capital_min);
   let capitalMax = amount(raw?.capital_max);
   if (capitalMin && capitalMax && capitalMin > capitalMax) [capitalMin, capitalMax] = [capitalMax, capitalMin];
   const qty = amount(raw?.quantidade);
-  const warnings = list(raw?.avisos).map((a) => text(a, 300)).filter(Boolean).slice(0, 6);
+  const warnings = list(raw?.avisos).map((a) => directSpeech(text(a, 300))).filter(Boolean).slice(0, 6);
   const openedFrom = date(raw?.aberta_de);
   const openedTo   = date(raw?.aberta_ate);
   if (openedFrom && openedFrom > BASE_OPENED_UNTIL) {
     warnings.unshift(`Nossa base vai até o começo de dezembro de 2026, então a lista pode vir curta ou vazia.`);
   }
   return {
-    summary:  text(raw?.resumo, 600),
+    summary:  directSpeech(text(raw?.resumo, 600)),
     warnings,
     groups,
     filters: {
@@ -190,9 +199,9 @@ export function sanitizePlan(raw: any, available: Set<string>): AiListPlan {
 }
 
 // Teto diário por time. Sem Redis, deixa passar (mesma regra do cache).
-async function consumeDailyQuota(teamId: string): Promise<boolean> {
+export async function consumeDailyQuota(teamId: string, kind: "quota" | "review" = "quota"): Promise<boolean> {
   try {
-    const key = `ailist:quota:${teamId}:${new Date().toISOString().slice(0, 10)}`;
+    const key = `ailist:${kind}:${teamId}:${new Date().toISOString().slice(0, 10)}`;
     const n = await getRedis().incr(key);
     if (n === 1) await getRedis().expire(key, 86_400);
     return n <= DAILY_LIMIT_PER_TEAM;
@@ -205,7 +214,7 @@ export async function planAiList(description: string, teamId: string): Promise<A
   const today = new Date().toISOString().slice(0, 10);
   const norm  = description.replace(/\s+/g, " ").trim();
   // A data entra na chave porque "abertas no último ano" depende do dia.
-  const cacheKey = `ailist:plan:v2:${createHash("sha256").update(`${today}|${norm.toLowerCase()}`).digest("hex")}`;
+  const cacheKey = `ailist:plan:v3:${createHash("sha256").update(`${today}|${norm.toLowerCase()}`).digest("hex")}`;
   const cached = await cacheGetJson<AiListPlan>(cacheKey);
   if (cached) return cached;
 

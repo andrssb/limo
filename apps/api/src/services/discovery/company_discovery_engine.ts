@@ -112,6 +112,9 @@ export const CNPJ_ROOT = sql`(left(coalesce(cnpj, id::text), 10) COLLATE "C")`;
 // Entre os estabelecimentos que passaram no filtro, a matriz (0001) vem primeiro.
 export const CNPJ_BRANCH = sql`(substr(coalesce(cnpj, ''), 12, 4) COLLATE "C")`;
 
+// Toda busca filtra registration_status = 'ATIVA'. Empresa em recuperação judicial ou
+// falida está na base com essa situação no lugar de ATIVA (a ficha mostra), então não
+// entra em lista nenhuma.
 async function searchLocalBase(params: {
   cnaes:         string[];
   state?:        string;
@@ -286,7 +289,7 @@ export async function searchCompaniesByName(params: {
       SELECT cs.id, cs.cnpj, cs.legal_name, cs.trade_name, cs.state, cs.city,
              cs.company_size, cs.capital_social, cs.main_cnae, cs.sector, cs.opening_date,
              cs.public_phone, cs.public_email, cs.top_domain, cs.top_website_url, cs.secondary_cnaes
-      FROM companies_search cs WHERE ${where} LIMIT ${limit}
+      FROM companies_search cs WHERE ${where} AND cs.registration_status = 'ATIVA' LIMIT ${limit}
     `);
     return rows.map(buildFromLocalRow);
   }

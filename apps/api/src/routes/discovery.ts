@@ -9,7 +9,8 @@ import { inspectSite, normalizeDomain } from "../services/discovery/site_inspect
 import { findOfficialSite, isOfficialDomain } from "../services/discovery/site_finder.js";
 import { SECTOR_SLUGS } from "../services/discovery/sector_cnae_mapper.js";
 import { getCompanyProfile, getCompanyPeople } from "../services/discovery/company_profile.js";
-import { aiFiltersSchema, AiListError, planAiList, searchByAiFilters } from "../services/discovery/ai_list.js";
+import { aiFiltersSchema, AiListError, MAX_AI_LIST, planAiList, searchByAiFilters } from "../services/discovery/ai_list.js";
+import { reviewAiList } from "../services/discovery/ai_review.js";
 
 const searchSchema = z.object({
   sector:        z.string().min(1),
@@ -59,6 +60,21 @@ export async function discoveryRoutes(fastify: FastifyInstance): Promise<void> {
     try {
       const companies = await searchByAiFilters(filters);
       return { companies, total: companies.length };
+    } catch (e) {
+      if (e instanceof AiListError) return reply.code(e.statusCode).send({ message: e.message });
+      throw e;
+    }
+  });
+
+  // POST /discovery/ai-review — a IA lê a lista pronta e diz se ela combina com o pedido.
+  fastify.post("/discovery/ai-review", async (request, reply) => {
+    const { teamId } = request.user as any;
+    const body = z.object({
+      description: z.string().trim().min(10).max(3000),
+      ids:         z.array(z.string().uuid()).min(1).max(MAX_AI_LIST),
+    }).parse(request.body);
+    try {
+      return { review: await reviewAiList(body.description, body.ids, teamId) };
     } catch (e) {
       if (e instanceof AiListError) return reply.code(e.statusCode).send({ message: e.message });
       throw e;

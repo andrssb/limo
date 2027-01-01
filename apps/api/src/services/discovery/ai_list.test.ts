@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sanitizePlan, normalizeCity, aiFiltersSchema, interleave, isSettled, oncePerCompany } from "./ai_list.js";
+import { sanitizePlan, normalizeCity, aiFiltersSchema, interleave, isSettled, oncePerCompany, directSpeech } from "./ai_list.js";
+import { sanitizeReview, spread } from "./ai_review.js";
 
 const available = new Set(["2651500", "4645101"]);
 
@@ -56,4 +57,25 @@ test("avisa só quando a abertura pedida é depois da última carga", () => {
   const plan = (d: string) => sanitizePlan({ grupos: [{ nome: "S", codigos: ["4645101"] }], aberta_de: d }, available).warnings.length;
   assert.equal(plan("2026-01-01"), 0);
   assert.equal(plan("2027-01-01"), 1);
+});
+
+test("a IA fala com a pessoa, não sobre ela", () => {
+  assert.equal(directSpeech("O usuário busca clínicas. Em BH, a usuária quer as maiores."), "Você busca clínicas. Em BH, você quer as maiores.");
+  assert.equal(directSpeech("Vendem para o usuário final"), "Vendem para o usuário final");
+});
+
+test("análise só aponta empresa que está na lista, uma vez cada", () => {
+  const rows = [{ id: "a", name: "A" }, { id: "b", name: "B" }];
+  const r = sanitizeReview({
+    nivel: "media", conclusao: "O usuário tem uma boa lista.", pontos_fortes: ["x"], riscos: "nada", descricao_melhor: " ",
+    fora_do_perfil: [{ numero: 2, motivo: "gigante" }, { numero: 2, motivo: "de novo" }, { numero: 3, motivo: "não existe" }, { numero: 0, motivo: "z" }, null],
+  }, rows);
+  assert.deepEqual(r, { level: "media", verdict: "Você tem uma boa lista.", strengths: ["x"], risks: [], misfits: [{ id: "b", name: "B", reason: "gigante" }], betterDescription: null });
+  assert.equal(sanitizeReview({ nivel: "otima", conclusao: "x" }, rows), null);
+});
+
+test("amostra da análise cobre a lista toda", () => {
+  const s = spread(Array.from({ length: 1000 }, (_, i) => i), 300);
+  assert.equal(new Set(s).size, 300);
+  assert.ok(s[299]! > 990);
 });
